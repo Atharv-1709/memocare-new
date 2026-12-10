@@ -323,6 +323,10 @@ export function todayMedicationTimeline() {
 
 export function handleMedicationAction(target, helpers) {
   const action = target.closest("[data-med-action]")?.dataset.medAction;
+  if (["add", "edit", "delete"].includes(action) && store.data.profile.role !== "caregiver") {
+    toast("Only a caregiver can add, edit, or delete medications.", { type: "info" });
+    return true;
+  }
   if (action === "add" || action === "edit") {
     const id = target.closest("[data-medication-id]")?.dataset.medicationId;
     const medication = store.data.medications.find((item) => item.id === id) ?? {};

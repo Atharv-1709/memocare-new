@@ -83,18 +83,28 @@ function navMarkup(routeList) {
   `).join("");
 }
 
+const CAREGIVER_ONLY_ROUTES = new Set(["caregiver"]);
+const PATIENT_ONLY_ROUTES = new Set(["memories", "games", "ai"]);
+
+export function isRouteAllowedForRole(routeId, role = store.data.profile.role) {
+  if (CAREGIVER_ONLY_ROUTES.has(routeId) && role !== "caregiver") return false;
+  if (PATIENT_ONLY_ROUTES.has(routeId) && role !== "patient") return false;
+  return true;
+}
+
 function renderNavigation() {
   const simpleIds = new Set(["home", "today", "medications", "people", "places", "emergency"]);
+  const allowedRoutes = routes.filter((route) => isRouteAllowedForRole(route.id));
 
   const desktopRoutes = store.data.settings.simplified
-    ? routes.filter((route) => simpleIds.has(route.id))
-    : routes;
+    ? allowedRoutes.filter((route) => simpleIds.has(route.id))
+    : allowedRoutes;
   const mobileCoreIds = ["home", "today", "medications", "people"];
-  const mobileCoreRoutes = routes.filter((route) => mobileCoreIds.includes(route.id));
-  const mobileMoreRoutes = routes.filter((route) => !mobileCoreIds.includes(route.id));
+  const mobileCoreRoutes = allowedRoutes.filter((route) => mobileCoreIds.includes(route.id));
+  const mobileMoreRoutes = allowedRoutes.filter((route) => !mobileCoreIds.includes(route.id));
   const phoneView = typeof window !== "undefined" && window.matchMedia("(max-width: 640px)").matches;
   const mobileRoutes = phoneView
-    ? routes
+    ? allowedRoutes
     : [...mobileCoreRoutes, { id: "more", icon: "⋯", titleKey: "nav.more" }];
   $("#desktop-nav").innerHTML = navMarkup(desktopRoutes);
   $("#mobile-nav").innerHTML = navMarkup(mobileRoutes);
@@ -172,7 +182,7 @@ function homePage() {
   // Patients should see the calm, action-first experience by default. Caregivers
   // keep the dashboard view, while simplified mode remains available to either role.
   if (store.data.settings.simplified || !isCaregiver) {
-    if (isEveningCalmActive(now)) {
+    if (isEveningCalmActive(now, { allowAuto: !isCaregiver })) {
       return eveningCalmMarkup(now);
     }
     return `
@@ -360,24 +370,28 @@ function homePage() {
 function settingsPage() {
   const profile = store.data.profile;
   const settings = store.data.settings;
+  const isCaregiver = profile.role === "caregiver";
   return `
     <section class="page-section settings-page">
-      ${pageIntro("Preferences, data, and safety", t("settings.title"), "Control what stays on this device, what may sync after sign-in, and how MemoCare behaves.")}
+      ${pageIntro("Preferences, data, and safety", t("settings.title"), isCaregiver ? "Control what stays on this device, what may sync after sign-in, and how MemoCare behaves." : "Adjust your language, theme, and accessibility. Caregiver safety settings are managed by your caregiver.")}
+      ${!isCaregiver ? '<div class="banner"><strong>Patient settings</strong><br>Emergency numbers, contacts, data import/deletion, and alert endpoints can only be changed by a caregiver.</div>' : ""}
       <div class="dashboard-grid">
         <article class="card span-6">
           <div class="card-header"><div><h3>Profile and language</h3><p class="card-subtitle">${auth.user ? `Signed in as ${escapeHtml(auth.user.email || auth.user.phoneNumber || auth.user.uid)}` : "Guest mode · data stays in this browser"}</p></div></div>
           <div class="form-grid">
-            <div class="field"><label for="settings-name">Name</label><input id="settings-name" value="${escapeHtml(profile.role === "caregiver" ? (profile.caregiverName || profile.name) : (profile.patientName || (profile.role === "patient" ? profile.name : "")))}"></div>
-            <div class="field"><label for="settings-role">${t("auth.role")}</label><select id="settings-role"><option value="patient" ${profile.role === "patient" ? "selected" : ""}>${t("auth.patient")}</option><option value="caregiver" ${profile.role === "caregiver" ? "selected" : ""}>${t("auth.caregiver")}</option></select></div>
+            <div class="field"><label for="settings-name">Name</label><input id="settings-name" value="${escapeHtml(isCaregiver ? (profile.caregiverName || profile.name) : (profile.patientName || (profile.role === "patient" ? profile.name : "")))}"></div>
+            <div class="field"><label for="settings-role">${t("auth.role")}</label><select id="settings-role" ${isCaregiver ? "" : "disabled"}><option value="patient" ${profile.role === "patient" ? "selected" : ""}>${t("auth.patient")}</option><option value="caregiver" ${profile.role === "caregiver" ? "selected" : ""}>${t("auth.caregiver")}</option></select>${!isCaregiver ? '<small>Use the top-right profile button to switch into a caregiver account.</small>' : ""}</div>
             <div class="field"><label for="settings-language">${t("settings.language")}</label><select id="settings-language">${languageOptions().map((item) => `<option value="${item.value}" ${profile.language === item.value ? "selected" : ""}>${item.label}</option>`).join("")}</select></div>
             <div class="field"><label for="settings-theme">${t("settings.theme")}</label><select id="settings-theme"><option value="light" ${settings.theme === "light" ? "selected" : ""}>Light</option><option value="dark" ${settings.theme === "dark" ? "selected" : ""}>Dark</option><option value="system" ${settings.theme === "system" ? "selected" : ""}>Use device setting</option></select></div>
-            <div class="field"><label for="emergency-number">Regional emergency number</label><input id="emergency-number" inputmode="tel" value="${escapeHtml(settings.regionEmergencyNumber)}"><small>Set the correct number for your region. MemoCare does not assume one number worldwide.</small></div>
-            <div class="field"><label for="emergency-contact">Emergency contact</label><select id="emergency-contact"><option value="">Not selected</option>${store.data.people.map((person) => `<option value="${escapeHtml(person.id)}" ${profile.emergencyContactId === person.id ? "selected" : ""}>${escapeHtml(person.name)}</option>`).join("")}</select></div>
-            <div class="field field-full"><label for="caregiver-message">Friendly caregiver message</label><input id="caregiver-message" maxlength="500" value="${escapeHtml(profile.caregiverMessage)}"></div>
+            ${isCaregiver ? `
+              <div class="field"><label for="emergency-number">Regional emergency number</label><input id="emergency-number" inputmode="tel" value="${escapeHtml(settings.regionEmergencyNumber)}"><small>Set the correct number for your region. MemoCare does not assume one number worldwide.</small></div>
+              <div class="field"><label for="emergency-contact">Emergency contact</label><select id="emergency-contact"><option value="">Not selected</option>${store.data.people.map((person) => `<option value="${escapeHtml(person.id)}" ${profile.emergencyContactId === person.id ? "selected" : ""}>${escapeHtml(person.name)}</option>`).join("")}</select></div>
+              <div class="field field-full"><label for="caregiver-message">Friendly caregiver message</label><input id="caregiver-message" maxlength="500" value="${escapeHtml(profile.caregiverMessage)}"></div>
+            ` : ""}
           </div>
           <button class="button button-primary" type="button" data-settings-action="save-profile">Save profile settings</button>
           <button class="button button-secondary" type="button" data-action="open-auth">${auth.user ? "Account details" : "Set up or use cloud sign-in"}</button>
-          ${auth.user ? '<button class="button button-ghost" type="button" data-settings-action="logout">Log out</button>' : ""}
+          ${auth.user && isCaregiver ? '<button class="button button-ghost" type="button" data-settings-action="logout">Log out</button>' : ""}
         </article>
         <article class="card span-6">
           <div class="card-header"><div><h3>Accessibility</h3><p class="card-subtitle">These controls take effect immediately.</p></div></div>
@@ -402,25 +416,27 @@ function settingsPage() {
           </table></div>
           <div class="row-actions" style="margin-top:1rem">
             <button class="button button-secondary" type="button" data-settings-action="export">${t("settings.export")}</button>
-            <label class="button button-secondary" for="import-file">${t("settings.import")}</label><input id="import-file" type="file" accept="application/json" hidden>
+            ${isCaregiver ? `<label class="button button-secondary" for="import-file">${t("settings.import")}</label><input id="import-file" type="file" accept="application/json" hidden>` : ""}
             <a class="button button-secondary" href="./privacy.html">Read privacy notice</a>
           </div>
         </article>
-        <article class="card span-12 danger-zone">
-          <div class="card-header"><div><h3>Delete all MemoCare data</h3><p class="card-subtitle">This permanently removes the current on-device profile after confirmation.</p></div></div>
-          <button class="button button-danger" type="button" data-settings-action="delete-all">${t("settings.deleteAll")}</button>
-        </article>
-        <article class="card span-12">
-          <h3>Authentication setup</h3>
-          <p>MemoCare supports genuine Firebase email/password, Google, phone OTP, password reset, session persistence, and logout flows after <code>config/auth-config.js</code> is configured. Admin keys and private credentials must never be placed in frontend files.</p>
-          <p>Secure patient/caregiver linking and confirmed remote alerts need a backend authorization model and are intentionally not faked in this static build.</p>
-        </article>
-        <article class="card span-12">
-          <h3>Verified caregiver alert delivery</h3>
-          <p>For automatic “I’m lost,” emergency, and safety-zone messages, enter the HTTPS URL of your authorized notification service. The service must send the SMS/push notification and return a successful HTTP response. Leave blank to use the honest SMS/WhatsApp handoff.</p>
-          <div class="field"><label for="caregiver-alert-endpoint">Secure alert endpoint (optional)</label><input id="caregiver-alert-endpoint" type="url" placeholder="https://your-service.example/alert" value="${escapeHtml(settings.caregiverAlertEndpoint)}"><small>Do not paste Twilio, Firebase admin, or other secret keys here.</small></div>
-          <button class="button button-secondary" type="button" data-settings-action="save-alert-endpoint">Save alert delivery setting</button>
-        </article>
+        ${isCaregiver ? `
+          <article class="card span-12 danger-zone">
+            <div class="card-header"><div><h3>Delete all MemoCare data</h3><p class="card-subtitle">This permanently removes the current on-device profile after confirmation.</p></div></div>
+            <button class="button button-danger" type="button" data-settings-action="delete-all">${t("settings.deleteAll")}</button>
+          </article>
+          <article class="card span-12">
+            <h3>Authentication setup</h3>
+            <p>MemoCare supports genuine Firebase email/password, Google, phone OTP, password reset, session persistence, and logout flows after <code>config/auth-config.js</code> is configured. Admin keys and private credentials must never be placed in frontend files.</p>
+            <p>Secure patient/caregiver linking and confirmed remote alerts need a backend authorization model and are intentionally not faked in this static build.</p>
+          </article>
+          <article class="card span-12">
+            <h3>Verified caregiver alert delivery</h3>
+            <p>For automatic “I’m lost,” emergency, and safety-zone messages, enter the HTTPS URL of your authorized notification service. The service must send the SMS/push notification and return a successful HTTP response. Leave blank to use the honest SMS/WhatsApp handoff.</p>
+            <div class="field"><label for="caregiver-alert-endpoint">Secure alert endpoint (optional)</label><input id="caregiver-alert-endpoint" type="url" placeholder="https://your-service.example/alert" value="${escapeHtml(settings.caregiverAlertEndpoint)}"><small>Do not paste Twilio, Firebase admin, or other secret keys here.</small></div>
+            <button class="button button-secondary" type="button" data-settings-action="save-alert-endpoint">Save alert delivery setting</button>
+          </article>
+        ` : ""}
       </div>
     </section>
   `;
@@ -443,6 +459,12 @@ const pageFactories = {
 };
 
 function renderRoute(route = currentRoute()) {
+  if (!isRouteAllowedForRole(route)) {
+    route = "home";
+    if (typeof location !== "undefined" && location.hash !== "#home") {
+      history.replaceState(null, "", "#home");
+    }
+  }
   if (activeRoute === "places" && route !== "places") maps.cleanup();
   if (activeRoute === "recognition" && route !== "recognition") faceRecognition.stop();
   activeRoute = route;
@@ -541,9 +563,10 @@ async function handleSettingsAction(target) {
   const action = target.closest("[data-settings-action]")?.dataset.settingsAction;
   if (!action) return false;
   if (action === "save-profile") {
+    const isCaregiver = store.data.profile.role === "caregiver";
     const language = $("#settings-language").value;
     const newName = $("#settings-name").value.trim().slice(0, 120);
-    const newRole = $("#settings-role").value;
+    const newRole = isCaregiver ? ($("#settings-role")?.value === "patient" ? "patient" : "caregiver") : store.data.profile.role;
     store.update((data) => {
       data.profile.name = newName;
       data.profile.role = newRole;
@@ -553,10 +576,12 @@ async function handleSettingsAction(target) {
         data.profile.patientName = newName;
       }
       data.profile.language = language;
-      data.profile.emergencyContactId = $("#emergency-contact").value;
-      data.profile.caregiverMessage = $("#caregiver-message").value.trim().slice(0, 500);
+      if (isCaregiver) {
+        data.profile.emergencyContactId = $("#emergency-contact")?.value ?? data.profile.emergencyContactId;
+        data.profile.caregiverMessage = ($("#caregiver-message")?.value ?? data.profile.caregiverMessage).trim().slice(0, 500);
+        data.settings.regionEmergencyNumber = ($("#emergency-number")?.value ?? data.settings.regionEmergencyNumber).trim().slice(0, 30);
+      }
       data.settings.theme = $("#settings-theme").value;
-      data.settings.regionEmergencyNumber = $("#emergency-number").value.trim().slice(0, 30);
     });
     await setLanguage(language);
     applyAccessibility();
@@ -565,6 +590,10 @@ async function handleSettingsAction(target) {
     renderRoute("settings");
   }
   if (action === "logout") {
+    if (store.data.profile.role !== "caregiver") {
+      toast("Only a caregiver can log out of this device.", { type: "info" });
+      return true;
+    }
     sync.leave();
     await auth.logout();
     updateProfileUI();
@@ -602,6 +631,10 @@ async function handleSettingsAction(target) {
     } catch (error) { toast(error.message, { type: "error" }); }
   }
   if (action === "save-alert-endpoint") {
+    if (store.data.profile.role !== "caregiver") {
+      toast("Only a caregiver can change alert delivery settings.", { type: "info" });
+      return true;
+    }
     const value = $("#caregiver-alert-endpoint")?.value.trim() || "";
     if (value && !/^https:\/\//i.test(value) && !/^http:\/\/localhost(?::\d+)?(?:\/|$)/i.test(value) && !/^\.{0,2}\//.test(value)) {
       toast("Use a valid HTTPS alert endpoint, /api/alert, or leave it blank.", { type: "error" });
@@ -612,6 +645,10 @@ async function handleSettingsAction(target) {
   }
   if (action === "export") downloadJson(store.export(), `memocare-export-${new Date().toISOString().slice(0, 10)}.json`);
   if (action === "delete-all") {
+    if (store.data.profile.role !== "caregiver") {
+      toast("Only a caregiver can delete all MemoCare data.", { type: "info" });
+      return true;
+    }
     confirmDialog({
       title: "Delete all on-device MemoCare data?",
       message: "Medicines, people, memories, routines, places, settings, adherence, and device logs will be permanently removed from this browser.",
@@ -784,6 +821,11 @@ function setupInputs() {
       return;
     }
     if (event.target.id !== "import-file") return;
+    if (store.data.profile.role !== "caregiver") {
+      toast("Only a caregiver can import data.", { type: "info" });
+      event.target.value = "";
+      return;
+    }
     const [file] = event.target.files;
     if (!file) return;
     try {

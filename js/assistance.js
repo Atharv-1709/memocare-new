@@ -499,18 +499,18 @@ export function syncLinkCardMarkup(role = "caregiver") {
           </div>
           <div class="row-actions" style="margin-top:.5rem">
             ${!isPatient ? `<button class="button button-primary button-small" type="button" data-sync-action="enable-push">🔔 Enable iPhone / Lock Screen Push (${(store.data.caregiverPushSubscriptions || []).length} device)</button>` : ""}
-            <button class="button button-ghost button-small" type="button" data-sync-action="leave">Disconnect Room</button>
+            ${!isPatient ? `<button class="button button-ghost button-small" type="button" data-sync-action="leave">Disconnect Room</button>` : ""}
           </div>
-          ${!isPatient ? `<p class="help-text" style="margin-top:0.5rem"><strong>No App Store download needed:</strong> On iPhone, open MemoCare in Safari → tap <em>Share → Add to Home Screen</em> → open from Home Screen → tap <em>Enable iPhone / Lock Screen Push</em>.</p>` : ""}
+          ${isPatient ? `<p class="help-text" style="margin-top:0.5rem">Connected to your caregiver’s room. Only your caregiver can disconnect this link.</p>` : `<p class="help-text" style="margin-top:0.5rem"><strong>No App Store download needed:</strong> On iPhone, open MemoCare in Safari → tap <em>Share → Add to Home Screen</em> → open from Home Screen → tap <em>Enable iPhone / Lock Screen Push</em>.</p>`}
         ` : `
           <div class="form-grid" style="margin-top:.5rem">
             <div class="field field-full">
               <label for="sync-join-input" style="font-size:1.05rem;font-weight:700">Enter 6-Character Room Code</label>
-              <p style="margin:0 0 .5rem;color:var(--text-muted);font-size:.9rem">Enter an existing room code to join, or generate a new one to share with the other device.</p>
+              <p style="margin:0 0 .5rem;color:var(--text-muted);font-size:.9rem">${isPatient ? "Enter the 6-character code from your caregiver to connect." : "Enter an existing room code to join, or generate a new one to share with the patient."}</p>
               <div style="display:flex;flex-wrap:wrap;gap:.65rem;align-items:center">
                 <input id="sync-join-input" type="text" maxlength="6" placeholder="e.g. ABC123" style="text-transform:uppercase;letter-spacing:.2em;font-family:monospace;font-size:1.25rem;font-weight:800;max-width:12rem;text-align:center;padding:.65rem;border-radius:14px">
                 <button class="button button-primary" type="button" data-sync-action="join">&#128279; Join Room</button>
-                <button class="button button-secondary" type="button" data-sync-action="create">&#10010; Generate New Code</button>
+                ${!isPatient ? `<button class="button button-secondary" type="button" data-sync-action="create">&#10010; Generate New Code</button>` : ""}
               </div>
             </div>
           </div>
@@ -534,8 +534,13 @@ async function fileAsDataUrl(file, maxBytes = 1_500_000, label = "File") {
 }
 
 export async function handleAssistanceAction(target, helpers) {
+  const isCaregiver = store.data.profile.role === "caregiver";
   const planAction = target.closest("[data-plan-action]")?.dataset.planAction;
   if (planAction) {
+    if (!isCaregiver) {
+      toast("Only a caregiver can add, edit, or delete appointments and reminders.", { type: "info" });
+      return true;
+    }
     const control = target.closest("[data-plan-action]");
     const type = control.dataset.planType === "reminder" ? "reminder" : "appointment";
     const collection = type === "reminder" ? "reminders" : "appointments";
@@ -583,6 +588,10 @@ export async function handleAssistanceAction(target, helpers) {
   }
 
   const personAction = target.closest("[data-person-action]")?.dataset.personAction;
+  if (personAction && !isCaregiver) {
+    toast("Only a caregiver can add, edit, or delete family members.", { type: "info" });
+    return true;
+  }
   if (personAction === "add" || personAction === "edit") {
     const id = target.closest("[data-person-id]")?.dataset.personId;
     const person = store.data.people.find((item) => item.id === id) ?? {};
@@ -710,6 +719,10 @@ export async function handleAssistanceAction(target, helpers) {
   }
 
   const routineAction = target.closest("[data-routine-action]")?.dataset.routineAction;
+  if (["add", "edit", "delete"].includes(routineAction) && !isCaregiver) {
+    toast("Only a caregiver can add, edit, or delete routines.", { type: "info" });
+    return true;
+  }
   if (routineAction === "add" || routineAction === "edit") {
     const id = target.closest("[data-routine-id]")?.dataset.routineId;
     const routine = store.data.routines.find((item) => item.id === id) ?? {};
@@ -853,6 +866,10 @@ export async function handleAssistanceAction(target, helpers) {
 
   const permission = target.closest("[data-caregiver-permission]");
   if (permission) {
+    if (!isCaregiver) {
+      toast("Only a caregiver can adjust caregiver panel settings.", { type: "info" });
+      return true;
+    }
     const key = permission.dataset.caregiverPermission;
     store.update((data) => { data.settings.caregiverPermissions[key] = permission.checked; });
     toast("Caregiver visibility preference saved.");
@@ -860,6 +877,10 @@ export async function handleAssistanceAction(target, helpers) {
   }
   const alertControl = target.closest("[data-caregiver-alert]");
   if (alertControl) {
+    if (!isCaregiver) {
+      toast("Only a caregiver can change alert settings.", { type: "info" });
+      return true;
+    }
     const key = alertControl.dataset.caregiverAlert;
     store.update((data) => {
       data.settings.caregiverAlerts[key] = alertControl.type === "checkbox" ? alertControl.checked : Number(alertControl.value);
@@ -872,6 +893,10 @@ export async function handleAssistanceAction(target, helpers) {
   // ── Sync / room-code actions ──────────────────────────────────────────────
   const syncAction = target.closest("[data-sync-action]")?.dataset.syncAction;
   if (syncAction === "create") {
+    if (!isCaregiver) {
+      toast("Ask your caregiver for a 6-character room code to join.", { type: "info" });
+      return true;
+    }
     try {
       const roomId = await sync.createRoom();
       toast(`Room created! Code: ${roomId}. Share it with the patient.`, { duration: 10000 });
@@ -913,6 +938,10 @@ export async function handleAssistanceAction(target, helpers) {
     return true;
   }
   if (syncAction === "enable-push") {
+    if (!isCaregiver) {
+      toast("Lock Screen push registration is for caregiver devices.", { type: "info" });
+      return true;
+    }
     try {
       const endpoint = store.data.settings.caregiverAlertEndpoint?.trim() || "./api/alert";
       const result = await registerWebPush({ endpoint });
@@ -934,6 +963,10 @@ export async function handleAssistanceAction(target, helpers) {
     return true;
   }
   if (syncAction === "leave") {
+    if (!isCaregiver) {
+      toast("Only your caregiver can disconnect from a linked room.", { type: "info" });
+      return true;
+    }
     helpers.confirm({
       title: "Disconnect from sync room?",
       message: "Your local data stays, but live updates from the other device will stop.",

@@ -406,6 +406,10 @@ export function placesPage() {
 
 export async function handleMapAction(target, helpers) {
   const action = target.closest("[data-place-action]")?.dataset.placeAction;
+  if (["add", "edit", "delete", "toggle-zone"].includes(action) && store.data.profile.role !== "caregiver") {
+    toast("Only a caregiver can manage safe places and safety zones.", { type: "info" });
+    return true;
+  }
   if (action === "locate") {
     try { await maps.requestPosition(); } catch (error) { toast(error.message, { type: "error" }); }
     return true;

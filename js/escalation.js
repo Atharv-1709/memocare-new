@@ -214,6 +214,10 @@ export function escalationRulesCardMarkup() {
 export function handleEscalationAction(target, helpers) {
   const action = target.closest("[data-escalation-action]")?.dataset.escalationAction;
   if (!action) return false;
+  if (store.data.profile.role !== "caregiver") {
+    toast("Only a caregiver can trigger escalation checks or request check-ins.", { type: "info" });
+    return true;
+  }
 
   if (action === "request-checkin") {
     requestPatientCheckIn("Your caregiver asked for a quick check-in. Please tap I am okay.");

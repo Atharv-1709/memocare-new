@@ -106,9 +106,9 @@ function parseMinutes(hhmm) {
   return h * 60 + m;
 }
 
-export function isEveningCalmActive(now = new Date()) {
+export function isEveningCalmActive(now = new Date(), { allowAuto = true } = {}) {
   if (eveningCalmPreview) return true;
-  if (eveningCalmBypass) return false;
+  if (!allowAuto || eveningCalmBypass) return false;
   const cfg = store.data.settings.eveningCalm;
   if (!cfg?.enabled) return false;
   const start = parseMinutes(cfg.startTime || "18:00");
@@ -861,8 +861,13 @@ function readAudioFile(file) {
 }
 
 export async function handleFamiliarVoiceAction(target, helpers) {
+  const isCaregiver = store.data.profile.role === "caregiver";
   const eveningControl = target.closest("[data-fv-evening]");
   if (eveningControl) {
+    if (!isCaregiver) {
+      toast("Only a caregiver can change Evening Calm Mode settings.", { type: "info" });
+      return true;
+    }
     const field = eveningControl.dataset.fvEvening;
     store.update((data) => {
       data.settings.eveningCalm ||= { enabled: true, startTime: "18:00", endTime: "21:30" };
@@ -886,6 +891,11 @@ export async function handleFamiliarVoiceAction(target, helpers) {
   const actionEl = target.closest("[data-fv-action]");
   if (!actionEl) return false;
   const action = actionEl.dataset.fvAction;
+
+  if (["preview-calm", "ack-signal", "open-recorder", "delete-clip"].includes(action) && !isCaregiver) {
+    toast("Only a caregiver can manage voice clips and caregiver signals.", { type: "info" });
+    return true;
+  }
 
   if (action === "submit-ask") {
     const input = document.getElementById("ask-again-input");
