@@ -139,6 +139,9 @@ class SyncService extends EventTarget {
     // Pull existing data from room into local store
     const roomData = snap.data();
     this._applyRemoteData(roomData);
+    if (role === "caregiver" && (store.data.caregiverPushSubscriptions || []).length > 0) {
+      await this.push();
+    }
     return clean;
   }
 
@@ -171,12 +174,14 @@ class SyncService extends EventTarget {
         return;
       }
       const data = snap.data();
-      // Only apply if the last update was from the OTHER role
+      // Only apply full data if the last update was from the OTHER role
       const myRole = store.data.profile.role;
       if (data.lastUpdatedBy && data.lastUpdatedBy !== myRole) {
         this._applyRemoteData(data);
         toast(`📲 Medication list updated by your ${data.lastUpdatedBy === "caregiver" ? "caregiver" : "patient"}.`, { type: "info", duration: 5000 });
         this.dispatchEvent(new CustomEvent("remote-update", { detail: data }));
+      } else if (Array.isArray(data.caregiverPushSubscriptions) && data.caregiverPushSubscriptions.length) {
+        this._mergePushSubscriptions(data.caregiverPushSubscriptions);
       }
       this.status = "connected";
       this._emit();
@@ -275,12 +280,34 @@ class SyncService extends EventTarget {
     }
   }
 
+  _mergePushSubscriptions(remoteSubs = []) {
+    if (!Array.isArray(remoteSubs)) return;
+    const byEndpoint = new Map();
+    for (const sub of [...(store.data.caregiverPushSubscriptions || []), ...remoteSubs]) {
+      if (sub?.endpoint) byEndpoint.set(sub.endpoint, sub);
+    }
+    const merged = [...byEndpoint.values()].slice(-10);
+    if (merged.length !== (store.data.caregiverPushSubscriptions || []).length) {
+      store.update((data) => {
+        data.caregiverPushSubscriptions = merged;
+      });
+    }
+  }
+
   _applyRemoteData(roomData) {
     store.update((data) => {
       for (const field of SYNCED_FIELDS) {
+        if (field === "caregiverPushSubscriptions") continue;
         if (Array.isArray(roomData[field])) {
           data[field] = roomData[field];
         }
+      }
+      if (Array.isArray(roomData.caregiverPushSubscriptions)) {
+        const byEndpoint = new Map();
+        for (const sub of [...(data.caregiverPushSubscriptions || []), ...roomData.caregiverPushSubscriptions]) {
+          if (sub?.endpoint) byEndpoint.set(sub.endpoint, sub);
+        }
+        data.caregiverPushSubscriptions = [...byEndpoint.values()].slice(-10);
       }
       if (roomData.patientName && typeof roomData.patientName === "string") {
         data.profile.patientName = roomData.patientName;
@@ -316,7 +343,7 @@ class SyncService extends EventTarget {
     const ref = this.api.doc(this.db, "careRooms", this.roomId);
     this._ignoreNextSnapshot = true;
     try {
-      await this.api.updateDoc(ref, {
+      const payload = {
         medications: store.data.medications,
         doseHistory: store.data.doseHistory.slice(-100),
         appointments: store.data.appointments,
@@ -325,13 +352,16 @@ class SyncService extends EventTarget {
         mealLogs: store.data.mealLogs.slice(-60),
         softSignals: store.data.softSignals.slice(-30),
         pendingCheckIn: store.data.pendingCheckIn || null,
-        caregiverPushSubscriptions: store.data.caregiverPushSubscriptions || [],
         eveningCalm: store.data.settings.eveningCalm,
         caregiverAlerts: store.data.settings.caregiverAlerts,
         lastUpdatedBy: role,
         lastUpdatedAt: new Date().toISOString(),
         [`${role}Name`]: myName
-      });
+      };
+      if (role === "caregiver") {
+        payload.caregiverPushSubscriptions = store.data.caregiverPushSubscriptions || [];
+      }
+      await this.api.updateDoc(ref, payload);
     } catch (err) {
       this._ignoreNextSnapshot = false;
       console.error("MemoCare Sync push failed:", err);

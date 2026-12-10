@@ -109,6 +109,7 @@ export async function deliverCaregiverAlert(type, details = {}) {
   const result = { type, message, contact, status: "pending", channel: "handoff" };
 
   let firebaseDelivered = false;
+  let firebaseError = "";
   let alertId = null;
 
   // 1. Real-time Firebase alert if linked (live in-app overlay when caregiver is open)
@@ -124,6 +125,7 @@ export async function deliverCaregiverAlert(type, details = {}) {
       });
       firebaseDelivered = true;
     } catch (err) {
+      firebaseError = err?.message || "Firestore sync failed.";
       console.warn("Firebase live alert dispatch failed, falling back:", err);
     }
   }
@@ -143,8 +145,14 @@ export async function deliverCaregiverAlert(type, details = {}) {
   }
 
   // 3. Fallback: SMS/WhatsApp handoff
-  if (!contact?.phone) return { ...result, status: "unavailable", error: "Add an emergency contact phone number first." };
-  return result;
+  if (!contact?.phone) {
+    const why = firebaseError || (!store.data.profile.linkedRoomId ? "No caregiver room is linked." : "");
+    return { ...result, status: "unavailable", error: `${why ? `${why} ` : ""}Add an emergency contact phone number first.` };
+  }
+  return {
+    ...result,
+    error: firebaseError || (!store.data.profile.linkedRoomId ? "No caregiver room linked and no push device registered." : "")
+  };
 }
 
 export function offerCaregiverHandoff(result, { urgent = false } = {}) {
