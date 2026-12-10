@@ -457,7 +457,11 @@ audio { width: 100%; max-width: 32rem; }
   .dialog-body { padding: 1rem; padding-bottom: calc(1.25rem + env(safe-area-inset-bottom)); }
   .dialog-actions { flex-direction: column-reverse; padding: 0.85rem 1rem calc(0.85rem + env(safe-area-inset-bottom)); }
   .dialog-actions .button { width: 100%; min-width: 0; }
-  .setting-row { align-items: flex-start; }
+  .toast-region { inset-inline-end: 0.5rem; inset-block-start: max(0.5rem, env(safe-area-inset-top)); width: min(calc(100vw - 1rem), 360px); }
+  .toast { flex-wrap: wrap; }
+  .caregiver-emergency-card { padding: 1.35rem 1rem; border-radius: 18px; }
+  .caregiver-emergency-card h2 { font-size: 1.45rem; }
+  .setting-row { align-items: flex-start; flex-wrap: wrap; }
   .setting-row input[type="checkbox"] { flex: 0 0 44px; }
 }
 
