@@ -21,7 +21,7 @@ const FIRESTORE_VERSION = "10.14.1";
 const FIRESTORE_URL = `https://www.gstatic.com/firebasejs/${FIRESTORE_VERSION}/firebase-firestore.js`;
 const APP_URL = `https://www.gstatic.com/firebasejs/${FIRESTORE_VERSION}/firebase-app.js`;
 
-const SYNCED_FIELDS = ["medications", "doseHistory", "appointments", "reminders"];
+const SYNCED_FIELDS = ["medications", "doseHistory", "appointments", "reminders", "voicePrompts", "mealLogs", "softSignals", "caregiverPushSubscriptions"];
 
 function generateRoomId() {
   const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
@@ -96,6 +96,13 @@ class SyncService extends EventTarget {
       doseHistory: store.data.doseHistory.slice(-100),
       appointments: store.data.appointments,
       reminders: store.data.reminders,
+      voicePrompts: store.data.voicePrompts,
+      mealLogs: store.data.mealLogs.slice(-60),
+      softSignals: store.data.softSignals.slice(-30),
+      pendingCheckIn: store.data.pendingCheckIn || null,
+      caregiverPushSubscriptions: store.data.caregiverPushSubscriptions || [],
+      eveningCalm: store.data.settings.eveningCalm,
+      caregiverAlerts: store.data.settings.caregiverAlerts,
       lastUpdatedBy: role,
       lastUpdatedAt: new Date().toISOString()
     });
@@ -281,6 +288,21 @@ class SyncService extends EventTarget {
       if (roomData.caregiverName && typeof roomData.caregiverName === "string") {
         data.profile.caregiverName = roomData.caregiverName;
       }
+      if (roomData.eveningCalm && typeof roomData.eveningCalm === "object") {
+        data.settings.eveningCalm = {
+          ...data.settings.eveningCalm,
+          ...roomData.eveningCalm
+        };
+      }
+      if (roomData.caregiverAlerts && typeof roomData.caregiverAlerts === "object") {
+        data.settings.caregiverAlerts = {
+          ...data.settings.caregiverAlerts,
+          ...roomData.caregiverAlerts
+        };
+      }
+      if ("pendingCheckIn" in roomData) {
+        data.pendingCheckIn = roomData.pendingCheckIn || null;
+      }
     });
   }
 
@@ -299,6 +321,13 @@ class SyncService extends EventTarget {
         doseHistory: store.data.doseHistory.slice(-100),
         appointments: store.data.appointments,
         reminders: store.data.reminders,
+        voicePrompts: store.data.voicePrompts,
+        mealLogs: store.data.mealLogs.slice(-60),
+        softSignals: store.data.softSignals.slice(-30),
+        pendingCheckIn: store.data.pendingCheckIn || null,
+        caregiverPushSubscriptions: store.data.caregiverPushSubscriptions || [],
+        eveningCalm: store.data.settings.eveningCalm,
+        caregiverAlerts: store.data.settings.caregiverAlerts,
         lastUpdatedBy: role,
         lastUpdatedAt: new Date().toISOString(),
         [`${role}Name`]: myName

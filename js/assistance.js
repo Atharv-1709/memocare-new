@@ -5,8 +5,10 @@ import { voiceInputMarkup } from "./voice.js";
 import { maps } from "./maps.js";
 import { deliverCaregiverAlert, offerCaregiverHandoff } from "./alerts.js";
 import { adherenceSummary, dueMedications, doseStatus } from "./medications.js";
-import { toast } from "./notifications.js";
+import { toast, registerWebPush } from "./notifications.js";
 import { sync } from "./sync.js";
+import { familiarVoiceStudioMarkup, softSignalsMarkup } from "./familiar-voice.js";
+import { escalationRulesCardMarkup } from "./escalation.js";
 
 
 function initials(name = "") {
@@ -319,6 +321,8 @@ export function todayPage() {
   const routines = store.data.routines;
   const isCaregiver = store.data.profile.role === "caregiver";
   const isPatient = store.data.profile.role === "patient";
+  const today = todayKey();
+  const mealsToday = (store.data.mealLogs || []).filter((m) => m.date === today);
   return `
     <section class="page-section">
       <div class="page-intro">
@@ -326,6 +330,20 @@ export function todayPage() {
         ${isCaregiver ? `<div class="page-actions"><button class="button button-primary" type="button" data-routine-action="add">Add routine</button><button class="button button-secondary" type="button" data-plan-action="add" data-plan-type="appointment">Add appointment</button><button class="button button-secondary" type="button" data-plan-action="add" data-plan-type="reminder">Add reminder</button></div>` : ""}
       </div>
       <div class="dashboard-grid">
+        <article class="card span-12">
+          <div class="card-header">
+            <div><h3>Meals &amp; hydration today</h3><p class="card-subtitle">Logged meals and water help MemoCare answer “Did I eat?” accurately.</p></div>
+          </div>
+          <div class="quick-log-row" style="margin-bottom:0.75rem">
+            <button class="button button-secondary button-small" type="button" data-fv-action="log-meal" data-meal-type="breakfast">✓ Breakfast</button>
+            <button class="button button-secondary button-small" type="button" data-fv-action="log-meal" data-meal-type="lunch">✓ Lunch</button>
+            <button class="button button-secondary button-small" type="button" data-fv-action="log-meal" data-meal-type="dinner">✓ Dinner</button>
+            <button class="button button-secondary button-small" type="button" data-fv-action="log-meal" data-meal-type="water">✓ Water</button>
+          </div>
+          <div class="data-list">
+            ${mealsToday.length ? mealsToday.slice().reverse().map((m) => `<div class="data-row"><div><strong>${escapeHtml(m.label)}</strong><p>${escapeHtml(m.time || "")}</p></div><span class="status-pill status-safe">Logged</span></div>`).join("") : '<div class="empty-state"><p>No meals or water logged yet today.</p></div>'}
+          </div>
+        </article>
         <article class="card span-12"><div class="card-header"><div><h3>Today’s plan</h3><p class="card-subtitle">Guided routines with large steps.</p></div><a href="./routine.html">Classic routines</a></div><div class="routine-grid">${routines.length ? routines.map(routineCard).join("") : `<div class="empty-state"><p>${isPatient ? "No routines are scheduled for today." : "Add a routine such as taking medicine or locking the door."}</p></div>`}</div></article>
         <article class="card span-6"><div class="card-header"><div><h3>Appointments</h3></div></div><div class="data-list">${planRows(store.data.appointments, "appointment")}</div></article>
         <article class="card span-6"><div class="card-header"><div><h3>Reminders</h3></div>${store.data.reminders.length ? `<button class="button button-secondary button-small" type="button" data-read-text="${escapeHtml(store.data.reminders.map((item) => `${item.title} at ${item.time}. ${item.notes || ""}`).join(" "))}">${t("common.readAloud")}</button>` : ""}</div><div class="data-list">${planRows(store.data.reminders, "reminder")}</div></article>
@@ -340,7 +358,7 @@ export function emergencyPage() {
   const regionNumber = store.data.settings.regionEmergencyNumber;
   return `
     <section class="page-section help-page">
-      <div class="page-intro"><div><p class="eyebrow">Urgent support</p><h2>${t("emergency.title")}</h2><p>Choose one clear action. Opening this page does not contact anyone by itself.</p></div></div>
+      <div class="page-intro"><div><p class="eyebrow">Urgent support</p><h2>${t("emergency.title")}</h2><p>Choose one clear action. A calm check-in notice may be sent to your caregiver when Emergency Help is opened.</p></div></div>
       <div class="emergency-layout">
         <article class="card emergency-primary">
           <h3>${t("emergency.call")}</h3>
@@ -351,7 +369,7 @@ export function emergencyPage() {
             <button class="button button-secondary" type="button" data-emergency-action="lost">${t("emergency.lost")}</button>
             <button class="button button-danger" type="button" data-emergency-action="alert">Send caregiver emergency alert</button>
           </div>
-          <p class="help-text">Opening this page does not send an alert. You will confirm before sending. A linked caregiver receives it while their MemoCare session is open; otherwise MemoCare prepares an SMS or WhatsApp handoff.</p>
+          <p class="help-text">Pressing “Send caregiver emergency alert” asks for confirmation and triggers the urgent siren and GPS alert. Opening this page only logs a calm check-in notice for your linked caregiver if enabled.</p>
           <button class="button button-secondary" type="button" data-read-text="If you are in immediate danger, call the configured emergency number. Stay where you feel safe and use location sharing only when you choose.">${t("common.readAloud")}</button>
         </article>
         <article class="card medical-card">
@@ -404,6 +422,8 @@ export function caregiverPage() {
         <div class="summary-item"><strong>${lastCheckIn ? formatDate(lastCheckIn.timestamp, getLanguageMeta().locale, { timeStyle: "short" }) : "None"}</strong><span>last check-in</span></div>
       </div>
       <div class="dashboard-grid">
+        ${softSignalsMarkup()}
+        ${escalationRulesCardMarkup()}
         <article class="card span-7">
           <div class="card-header"><div><h3>Recent activity</h3></div></div>
           <div class="data-list">
@@ -419,11 +439,14 @@ export function caregiverPage() {
         <article class="card span-6">
           <div class="card-header"><div><h3>Check-ins and emergency events</h3></div></div>
           <div class="data-list">
-            ${store.data.checkIns.slice(-3).reverse().map((item) => `<div class="data-row"><div><strong>${escapeHtml(item.title)}</strong><p>${formatDate(item.timestamp, getLanguageMeta().locale, { dateStyle: "medium", timeStyle: "short" })} · not sent</p></div></div>`).join("") || '<p>No check-ins saved.</p>'}
+            ${store.data.checkIns.slice(-3).reverse().map((item) => `<div class="data-row"><div><strong>${escapeHtml(item.title)}</strong><p>${formatDate(item.timestamp, getLanguageMeta().locale, { dateStyle: "medium", timeStyle: "short" })} · ${escapeHtml(item.delivery || "not-sent")}</p></div></div>`).join("") || '<p>No check-ins saved.</p>'}
             ${store.data.emergencyEvents.slice(-3).reverse().map((item) => `<div class="data-row"><div><strong>${escapeHtml(item.type)}</strong><p>${formatDate(item.timestamp, getLanguageMeta().locale, { dateStyle: "medium", timeStyle: "short" })} · ${escapeHtml(item.delivery || "not-sent")}</p></div></div>`).join("")}
           </div>
           <p><strong>Safe-place status:</strong> ${permissions.location ? (store.data.settings.continuousLocation ? "Location sharing enabled while Safe Places is open" : "Location visible but continuous sharing is off") : "Hidden by patient preference"}</p>
         </article>
+      </div>
+      <div class="dashboard-grid" style="margin-top:1.5rem">
+        ${familiarVoiceStudioMarkup()}
       </div>
       ${syncLinkCardMarkup("caregiver")}
       <div class="dashboard-grid" style="margin-top:1.5rem">
@@ -432,6 +455,8 @@ export function caregiverPage() {
           <div class="form-grid">
             <div class="field"><label>Missed-dose grace period (minutes)</label><input type="number" min="5" max="1440" value="${alerts.missedGraceMinutes}" data-caregiver-alert="missedGraceMinutes"></div>
             <div class="field"><label>Multiple missed doses threshold</label><input type="number" min="1" max="20" value="${alerts.multipleMissed}" data-caregiver-alert="multipleMissed"></div>
+            <div class="field"><label>No-response check-in timeout (minutes)</label><input type="number" min="5" max="1440" value="${alerts.checkInResponseMinutes ?? 30}" data-caregiver-alert="checkInResponseMinutes"></div>
+            <label class="setting-row"><span><strong>Notify when Emergency Help is opened</strong></span><input type="checkbox" role="switch" data-caregiver-alert="notifyOnEmergencyOpen" ${alerts.notifyOnEmergencyOpen !== false ? "checked" : ""}></label>
             <label class="setting-row"><span><strong>Emergency button</strong></span><input type="checkbox" role="switch" data-caregiver-alert="emergency" ${alerts.emergency ? "checked" : ""}></label>
             <label class="setting-row"><span><strong>I'm lost mode</strong></span><input type="checkbox" role="switch" data-caregiver-alert="lost" ${alerts.lost ? "checked" : ""}></label>
             <div class="field"><label>Device offline threshold (minutes)</label><input type="number" min="5" max="10080" value="${alerts.offlineMinutes}" data-caregiver-alert="offlineMinutes"></div>
@@ -473,8 +498,10 @@ export function syncLinkCardMarkup(role = "caregiver") {
             </div>
           </div>
           <div class="row-actions" style="margin-top:.5rem">
+            ${!isPatient ? `<button class="button button-primary button-small" type="button" data-sync-action="enable-push">🔔 Enable iPhone / Lock Screen Push (${(store.data.caregiverPushSubscriptions || []).length} device)</button>` : ""}
             <button class="button button-ghost button-small" type="button" data-sync-action="leave">Disconnect Room</button>
           </div>
+          ${!isPatient ? `<p class="help-text" style="margin-top:0.5rem"><strong>No App Store download needed:</strong> On iPhone, open MemoCare in Safari → tap <em>Share → Add to Home Screen</em> → open from Home Screen → tap <em>Enable iPhone / Lock Screen Push</em>.</p>` : ""}
         ` : `
           <div class="form-grid" style="margin-top:.5rem">
             <div class="field field-full">
@@ -837,6 +864,7 @@ export async function handleAssistanceAction(target, helpers) {
     store.update((data) => {
       data.settings.caregiverAlerts[key] = alertControl.type === "checkbox" ? alertControl.checked : Number(alertControl.value);
     });
+    sync.push();
     toast("Caregiver alert preference saved. No alert has been sent.");
     return true;
   }
@@ -882,6 +910,27 @@ export async function handleAssistanceAction(target, helpers) {
     }
     const result = await deliverCaregiverAlert("emergency", position || {});
     toast("🚨 Test emergency alert sent to linked room!", { duration: 5000 });
+    return true;
+  }
+  if (syncAction === "enable-push") {
+    try {
+      const endpoint = store.data.settings.caregiverAlertEndpoint?.trim() || "./api/alert";
+      const result = await registerWebPush({ endpoint });
+      if (result.status === "subscribed" && result.subscription) {
+        store.update((data) => {
+          const list = (data.caregiverPushSubscriptions || []).filter((s) => s.endpoint !== result.subscription.endpoint);
+          list.push({ ...result.subscription, addedAt: new Date().toISOString() });
+          data.caregiverPushSubscriptions = list.slice(-10);
+        });
+        sync.push();
+        toast("Lock Screen push alerts enabled for this device!", { type: "success", duration: 7000 });
+        helpers.refresh();
+      } else {
+        toast(result.message || "Could not enable Lock Screen push.", { type: "info", duration: 9000 });
+      }
+    } catch (error) {
+      toast(error.message || "Could not enable Lock Screen push.", { type: "error", duration: 8000 });
+    }
     return true;
   }
   if (syncAction === "leave") {

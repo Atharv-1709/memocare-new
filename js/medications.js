@@ -193,6 +193,9 @@ export function recordDose(medicationId, status, { source = "manual", note = "" 
     data.doseHistory.push(event);
   });
   sync.push();
+  if (typeof document !== "undefined") {
+    document.dispatchEvent(new CustomEvent("memocare:dose-recorded", { detail: event }));
+  }
   if (store.data.profile.role === "patient" && sync.linked) {
     const statusMessages = {
       taken: `${medication.name} was marked taken.`,

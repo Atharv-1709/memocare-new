@@ -40,9 +40,17 @@ const defaultData = () => ({
     caregiverAlerts: {
       missedGraceMinutes: 60,
       multipleMissed: 2,
+      checkInResponseMinutes: 30,
+      repeatedQuestionThreshold: 5,
       emergency: true,
+      notifyOnEmergencyOpen: true,
       lost: true,
       offlineMinutes: 60
+    },
+    eveningCalm: {
+      enabled: true,
+      startTime: "18:00",
+      endTime: "21:30"
     }
 
   },
@@ -54,6 +62,12 @@ const defaultData = () => ({
   memories: [],
   routines: [],
   safePlaces: [],
+  voicePrompts: [],
+  mealLogs: [],
+  questionLogs: [],
+  softSignals: [],
+  pendingCheckIn: null,
+  caregiverPushSubscriptions: [],
   emergencyEvents: [],
   caregiverLinks: [],
   checkIns: [],
@@ -226,6 +240,91 @@ function sanitizeDose(item) {
   };
 }
 
+function sanitizeVoicePrompt(item) {
+  if (!isObject(item)) return null;
+  const title = string(item.title, "", 140).trim();
+  const audioData = string(item.audioData, "", 800_000);
+  if (!title || !audioData) return null;
+  const categories = ["medication", "meal", "hydration", "routine", "checkin", "evening", "general"];
+  return {
+    id: string(item.id, uid("vprompt"), 100),
+    title,
+    category: categories.includes(item.category) ? item.category : "general",
+    speakerName: string(item.speakerName, "Family", 80).trim() || "Family",
+    audioData,
+    consentConfirmed: item.consentConfirmed !== false,
+    createdAt: string(item.createdAt, new Date().toISOString(), 40)
+  };
+}
+
+function sanitizeMealLog(item) {
+  if (!isObject(item)) return null;
+  const mealTypes = ["breakfast", "lunch", "dinner", "snack", "water"];
+  const mealType = mealTypes.includes(item.mealType) ? item.mealType : "snack";
+  return {
+    id: string(item.id, uid("meal"), 100),
+    mealType,
+    label: string(item.label, mealType, 80).trim() || mealType,
+    date: string(item.date, "", 10),
+    time: string(item.time, "", 10),
+    timestamp: string(item.timestamp, new Date().toISOString(), 40),
+    loggedBy: string(item.loggedBy, "patient", 30)
+  };
+}
+
+function sanitizeQuestionLog(item) {
+  if (!isObject(item)) return null;
+  const question = string(item.question, "", 240).trim();
+  if (!question) return null;
+  return {
+    id: string(item.id, uid("qlog"), 100),
+    topic: string(item.topic, "general", 40),
+    question,
+    answer: string(item.answer, "", 500),
+    timestamp: string(item.timestamp, new Date().toISOString(), 40)
+  };
+}
+
+function sanitizeSoftSignal(item) {
+  if (!isObject(item)) return null;
+  const message = string(item.message, "", 400).trim();
+  if (!message) return null;
+  return {
+    id: string(item.id, uid("signal"), 100),
+    topic: string(item.topic, "general", 40),
+    rule: string(item.rule, "", 60),
+    severity: item.severity === "escalation" ? "escalation" : "soft",
+    count: number(item.count, 1, 1, 100),
+    message,
+    timestamp: string(item.timestamp, new Date().toISOString(), 40),
+    acknowledged: boolean(item.acknowledged)
+  };
+}
+
+function sanitizePendingCheckIn(item) {
+  if (!isObject(item) || !item.requestedAt) return null;
+  return {
+    id: string(item.id, uid("chkreq"), 100),
+    requestedAt: string(item.requestedAt, new Date().toISOString(), 40),
+    reason: string(item.reason, "Please tap I am okay to confirm you are fine.", 240),
+    requestedBy: string(item.requestedBy, "caregiver", 60)
+  };
+}
+
+function sanitizePushSubscription(item) {
+  if (!isObject(item) || typeof item.endpoint !== "string" || !/^https:\/\//i.test(item.endpoint)) return null;
+  if (!isObject(item.keys) || typeof item.keys.p256dh !== "string" || typeof item.keys.auth !== "string") return null;
+  if (!item.keys.p256dh || !item.keys.auth) return null;
+  return {
+    endpoint: string(item.endpoint, "", 1200),
+    keys: {
+      p256dh: string(item.keys.p256dh, "", 400),
+      auth: string(item.keys.auth, "", 200)
+    },
+    addedAt: string(item.addedAt, new Date().toISOString(), 40)
+  };
+}
+
 export function validateData(input) {
   const base = defaultData();
   if (!isObject(input)) return { data: base, recovered: true, issues: ["Stored data was not an object."] };
@@ -270,9 +369,17 @@ export function validateData(input) {
         ...base.settings.caregiverAlerts,
         missedGraceMinutes: number(settings.caregiverAlerts?.missedGraceMinutes, 60, 5, 1440),
         multipleMissed: number(settings.caregiverAlerts?.multipleMissed, 2, 1, 20),
+        checkInResponseMinutes: number(settings.caregiverAlerts?.checkInResponseMinutes, 30, 5, 1440),
+        repeatedQuestionThreshold: number(settings.caregiverAlerts?.repeatedQuestionThreshold, 5, 2, 20),
         emergency: boolean(settings.caregiverAlerts?.emergency, true),
+        notifyOnEmergencyOpen: boolean(settings.caregiverAlerts?.notifyOnEmergencyOpen, true),
         lost: boolean(settings.caregiverAlerts?.lost, true),
         offlineMinutes: number(settings.caregiverAlerts?.offlineMinutes, 60, 5, 10080)
+      },
+      eveningCalm: {
+        enabled: boolean(settings.eveningCalm?.enabled, true),
+        startTime: /^\d{2}:\d{2}$/.test(settings.eveningCalm?.startTime) ? settings.eveningCalm.startTime : "18:00",
+        endTime: /^\d{2}:\d{2}$/.test(settings.eveningCalm?.endTime) ? settings.eveningCalm.endTime : "21:30"
       }
 
   };
@@ -286,6 +393,12 @@ export function validateData(input) {
   data.memories = array(input.memories).map(sanitizeMemory).filter(Boolean);
   data.routines = array(input.routines).map(sanitizeRoutine).filter(Boolean);
   data.safePlaces = array(input.safePlaces).map(sanitizePlace).filter(Boolean);
+  data.voicePrompts = array(input.voicePrompts).map(sanitizeVoicePrompt).filter(Boolean).slice(0, 20);
+  data.mealLogs = array(input.mealLogs).map(sanitizeMealLog).filter(Boolean).slice(-200);
+  data.questionLogs = array(input.questionLogs).map(sanitizeQuestionLog).filter(Boolean).slice(-200);
+  data.softSignals = array(input.softSignals).map(sanitizeSoftSignal).filter(Boolean).slice(-100);
+  data.pendingCheckIn = sanitizePendingCheckIn(input.pendingCheckIn);
+  data.caregiverPushSubscriptions = array(input.caregiverPushSubscriptions).map(sanitizePushSubscription).filter(Boolean).slice(-10);
   for (const key of ["emergencyEvents", "caregiverLinks", "checkIns", "syncQueue"]) {
     data[key] = array(input[key]).map((item) => sanitizeGeneric(item, key.slice(0, -1) || "item")).filter(Boolean);
   }

@@ -1,4 +1,4 @@
-const CACHE_VERSION = "memocare-shell-v16";
+const CACHE_VERSION = "memocare-shell-v18";
 const APP_SHELL = [
   "./",
   "./index.html",
@@ -24,6 +24,8 @@ const APP_SHELL = [
   "./js/alerts.js",
   "./js/assistance.js",
   "./js/auth.js",
+  "./js/escalation.js",
+  "./js/familiar-voice.js",
   "./js/i18n.js",
   "./js/games.js",
   "./js/maps.js",
@@ -62,6 +64,7 @@ self.addEventListener("fetch", (event) => {
 
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
+  if (url.pathname.startsWith("/api/")) return;
 
   if (request.mode === "navigate") {
     event.respondWith(
@@ -89,14 +92,44 @@ self.addEventListener("fetch", (event) => {
   );
 });
 
+self.addEventListener("push", (event) => {
+  let payload = {};
+  try {
+    payload = event.data ? event.data.json() : {};
+  } catch {
+    payload = { body: event.data ? event.data.text() : "MemoCare caregiver alert." };
+  }
+
+  const title = payload.title || "🚨 MemoCare Alert";
+  const options = {
+    body: payload.body || "A patient alert needs your attention.",
+    icon: "./icons/icon-192.png",
+    badge: "./icons/icon-192.png",
+    tag: payload.tag || "memocare-push",
+    renotify: true,
+    requireInteraction: payload.urgent !== false,
+    vibrate: payload.urgent !== false ? [500, 150, 500, 150, 500] : [250, 100, 250],
+    data: {
+      url: payload.url || "./index.html#caregiver",
+      mapsUrl: payload.mapsUrl || ""
+    }
+  };
+
+  event.waitUntil(self.registration.showNotification(title, options));
+});
+
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
+  const targetUrl = event.notification.data?.url || "./index.html#caregiver";
   event.waitUntil(
     self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((clientList) => {
       for (const client of clientList) {
-        if ("focus" in client) return client.focus();
+        if ("focus" in client) {
+          client.navigate?.(targetUrl).catch(() => {});
+          return client.focus();
+        }
       }
-      if (self.clients.openWindow) return self.clients.openWindow("./index.html");
+      if (self.clients.openWindow) return self.clients.openWindow(targetUrl);
     })
   );
 });

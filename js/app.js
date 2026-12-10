@@ -5,7 +5,7 @@ import { setupAccessibility, applyAccessibility } from "./accessibility.js";
 import { auth, setupAuthUI } from "./auth.js";
 import { sync } from "./sync.js";
 import { setupVoiceControls, speechControlsMarkup, voice } from "./voice.js";
-import { toast, requestNotificationPermission, showLocalNotification } from "./notifications.js";
+import { toast, requestNotificationPermission, showLocalNotification, registerWebPush } from "./notifications.js";
 import {
   medicationPage,
   todayMedicationTimeline,
@@ -29,6 +29,28 @@ import { alarms, deliverCaregiverAlert, emergencyContact, offerCaregiverHandoff 
 import { gamesPage, handleGameAction } from "./games.js";
 import { faceRecognition, handleFaceAction, recognitionPage } from "./recognition.js";
 import { aiPage, handleAiAction, setupAiForm } from "./ai.js";
+import {
+  askAgainCardMarkup,
+  computeNextAction,
+  eveningCalmMarkup,
+  findVoicePrompt,
+  handleFamiliarVoiceAction,
+  isEveningCalmActive,
+  MAX_VOICE_CLIPS,
+  nextActionCardMarkup,
+  playFamiliarVoice,
+  softSignalsMarkup
+} from "./familiar-voice.js";
+import {
+  clearPendingCheckIn,
+  escalationRulesCardMarkup,
+  evaluateAllEscalations,
+  evaluateMissedMedicineEscalation,
+  handleEscalationAction,
+  notifyEmergencyHelpOpened,
+  pendingCheckInBannerMarkup,
+  startPendingCheckInIfNone
+} from "./escalation.js";
 
 const appDialog = $("#app-dialog");
 const dialogForm = $(".dialog-shell", appDialog);
@@ -40,6 +62,7 @@ const main = $("#main-content");
 let dialogCallbacks = [];
 let activeRoute = "home";
 let clockTimer = null;
+let escalationTimer = null;
 let authUI;
 
 function finishAppLoading() {
@@ -131,13 +154,6 @@ function homePage() {
   const greeting = hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening";
   const due = dueMedications();
   const nextDose = due.find((medication) => doseStatus(medication.id) === "due");
-  const currentMinutes = now.getHours() * 60 + now.getMinutes();
-  const nextDoseMinutes = nextDose ? Number(nextDose.time?.slice(0, 2)) * 60 + Number(nextDose.time?.slice(3, 5)) : NaN;
-  const nextDoseIsNow = nextDose && Number.isFinite(nextDoseMinutes) && nextDoseMinutes <= currentMinutes;
-  const nextActionTitle = nextDose
-    ? (nextDoseIsNow ? "Medicine due now" : "Next scheduled medicine")
-    : "No medicine scheduled";
-
   const isCaregiver = store.data.profile.role === "caregiver";
   const activeName = isCaregiver
     ? (store.data.profile.caregiverName || store.data.profile.name || "")
@@ -156,10 +172,15 @@ function homePage() {
   // Patients should see the calm, action-first experience by default. Caregivers
   // keep the dashboard view, while simplified mode remains available to either role.
   if (store.data.settings.simplified || !isCaregiver) {
+    if (isEveningCalmActive(now)) {
+      return eveningCalmMarkup(now);
+    }
     return `
       <section class="page-section simplified-home">
         <article class="card patient-orientation-card"><div><p class="eyebrow">${formatDate(now, locale, { weekday: "long", day: "numeric", month: "long" })}</p><h2>${escapeHtml(greeting)}${activeName ? `, ${escapeHtml(activeName)}` : ""}.</h2><p class="action-first-question">What do you need to do now?</p></div><p class="orientation-clock" id="live-clock">${new Intl.DateTimeFormat(locale, { hour: "numeric", minute: "2-digit" }).format(now)}</p></article>
-        <article class="card next-action-card"><div class="card-header"><div><p class="eyebrow">Next action</p><h3>${escapeHtml(nextActionTitle)}</h3>${nextDose ? `<p class="card-subtitle">The medicine name, dosage, time, and actions are shown below.</p>` : '<p class="card-subtitle">There is no scheduled medicine to confirm right now.</p>'}</div><span class="status-pill ${nextDose ? "status-warning" : "status-safe"}">${nextDose ? (nextDoseIsNow ? "Due now" : "Due later") : "Ready"}</span></div>${nextDose ? todayMedicationTimeline() : '<p class="help-text">Check Today for your next routine or appointment.</p>'}</article>
+        ${pendingCheckInBannerMarkup()}
+        ${nextActionCardMarkup(now)}
+        ${askAgainCardMarkup()}
         <div class="simple-action-grid">
           <button class="simple-action" type="button" data-route-action="medications"><span aria-hidden="true">✚</span><strong>My medicines</strong><small>See my schedule</small></button>
           <button class="simple-action" type="button" data-action="check-in"><span aria-hidden="true">✓</span><strong>I am okay</strong></button>
@@ -171,6 +192,10 @@ function homePage() {
         <button class="button button-secondary button-block" type="button" data-route-action="today">Open today’s plan</button>
       </section>`;
   }
+
+  const nextActionPreview = computeNextAction(now);
+  const voiceClipsCount = (store.data.voicePrompts || []).length;
+  const eveningCfg = store.data.settings.eveningCalm || { enabled: true, startTime: "18:00", endTime: "21:30" };
 
   // ── Full dashboard ────────────────────────────────────────────────────────
   const panelLabel = isCaregiver ? "Caregiver panel" : "Patient panel";
@@ -221,6 +246,31 @@ function homePage() {
       </div>
 
       <div class="dashboard-grid">
+        ${softSignalsMarkup()}
+        ${escalationRulesCardMarkup()}
+
+        <!-- ── Familiar Voice & Patient Next Action summary ── -->
+        <article class="card span-12 familiar-voice-overview">
+          <div class="card-header">
+            <div>
+              <p class="eyebrow">Familiar Voice &amp; Smart Next Action</p>
+              <h3>Patient sees: “${escapeHtml(nextActionPreview.title)}”</h3>
+              <p class="card-subtitle">${voiceClipsCount} / ${MAX_VOICE_CLIPS} family voice clips recorded · Evening calm ${eveningCfg.enabled ? `active ${escapeHtml(eveningCfg.startTime)}–${escapeHtml(eveningCfg.endTime)}` : "off"}</p>
+            </div>
+            <div class="row-actions">
+              <button class="button button-primary button-small" type="button" data-fv-action="open-recorder">🎙 Record voice clip</button>
+              <button class="button button-secondary button-small" type="button" data-fv-action="preview-calm">Preview evening calm</button>
+              <a class="button button-ghost button-small" href="#caregiver">Voice studio →</a>
+            </div>
+          </div>
+          <div class="quick-log-row">
+            <span class="quick-log-label">Log patient meal / water:</span>
+            <button class="button button-ghost button-small" type="button" data-fv-action="log-meal" data-meal-type="breakfast">✓ Breakfast</button>
+            <button class="button button-ghost button-small" type="button" data-fv-action="log-meal" data-meal-type="lunch">✓ Lunch</button>
+            <button class="button button-ghost button-small" type="button" data-fv-action="log-meal" data-meal-type="dinner">✓ Dinner</button>
+            <button class="button button-ghost button-small" type="button" data-fv-action="log-meal" data-meal-type="water">✓ Water</button>
+          </div>
+        </article>
 
         <!-- ── Today's routine preview ── -->
         <article class="card span-12">
@@ -287,10 +337,10 @@ function homePage() {
           </div>
           <div class="data-list">
             ${upcomingItems.map((item) => {
-              const timeLabel = [item.date, item.time].filter(Boolean).join(" · ");
-              const isToday = item.date === today;
-              return `<div class="data-row"><div><strong>${escapeHtml(item.title || item.text || "Event")}</strong><p>${escapeHtml(timeLabel)}${isToday ? ' <span class="status-pill status-warning" style="font-size:0.7rem;padding:0.1rem 0.4rem">Today</span>' : ""}</p></div></div>`;
-            }).join("") || '<div class="empty-state"><p>No upcoming appointments or reminders.</p></div>'}
+    const timeLabel = [item.date, item.time].filter(Boolean).join(" · ");
+    const isToday = item.date === today;
+    return `<div class="data-row"><div><strong>${escapeHtml(item.title || item.text || "Event")}</strong><p>${escapeHtml(timeLabel)}${isToday ? ' <span class="status-pill status-warning" style="font-size:0.7rem;padding:0.1rem 0.4rem">Today</span>' : ""}</p></div></div>`;
+  }).join("") || '<div class="empty-state"><p>No upcoming appointments or reminders.</p></div>'}
           </div>
         </article>
 
@@ -333,9 +383,9 @@ function settingsPage() {
           <div class="card-header"><div><h3>Accessibility</h3><p class="card-subtitle">These controls take effect immediately.</p></div></div>
           <button class="button button-primary button-block" type="button" data-action="open-accessibility">${t("a11y.open")}</button>
           <div class="settings-stack" style="margin-top:1rem">
-            <label class="setting-row"><span><strong>Browser notifications</strong><small>Notifications appear in the device notification centre after permission is granted.</small></span><button class="button button-secondary button-small" type="button" data-settings-action="notifications">${"Notification" in window && Notification.permission === "granted" ? "Notifications on" : "Enable notifications"}</button></label>
-            <label class="setting-row"><span><strong>Schedule and medicine alarms</strong><small>Buzzes, vibration, and notifications work while MemoCare is open. Keep the app open for reminders.</small></span><button class="button ${settings.alarmsEnabled ? "button-success" : "button-secondary"} button-small" type="button" data-settings-action="alarms">${settings.alarmsEnabled ? "Alarms on" : "Enable alarms"}</button></label>
-            <label class="setting-row"><span><strong>Read this page</strong><small>Uses the selected language when available.</small></span><button class="button button-secondary button-small" type="button" data-action="speak-page">Read aloud</button></label>
+            <div class="setting-row"><span><strong>Browser notifications</strong><small>Notifications appear in the device notification centre after permission is granted.</small></span><button class="button button-secondary button-small" type="button" data-settings-action="notifications">${"Notification" in window && Notification.permission === "granted" ? "Notifications on" : "Enable notifications"}</button></div>
+            <div class="setting-row"><span><strong>Schedule and medicine alarms</strong><small>Buzzes, vibration, and notifications work while MemoCare is open. Keep the app open for reminders.</small></span><button class="button ${settings.alarmsEnabled ? "button-success" : "button-secondary"} button-small" type="button" data-settings-action="alarms">${settings.alarmsEnabled ? "Alarms on" : "Enable alarms"}</button></div>
+            <div class="setting-row"><span><strong>Read this page</strong><small>Uses the selected language when available.</small></span><button class="button button-secondary button-small" type="button" data-action="speak-page">Read aloud</button></div>
           </div>
           ${speechControlsMarkup()}
         </article>
@@ -404,6 +454,9 @@ function renderRoute(route = currentRoute()) {
   updateOrientation();
   main.focus({ preventScroll: true });
   if (route === "places") maps.init("safe-map");
+  if (route === "emergency" && store.data.profile.role === "patient") {
+    notifyEmergencyHelpOpened();
+  }
 }
 
 function closeDialog() {
@@ -520,6 +573,19 @@ async function handleSettingsAction(target) {
   }
   if (action === "notifications") {
     const result = await requestNotificationPermission();
+    if (result.state === "granted" && store.data.profile.role === "caregiver") {
+      const pushRes = await registerWebPush({ endpoint: store.data.settings.caregiverAlertEndpoint?.trim() || "./api/alert" }).catch(() => null);
+      if (pushRes?.status === "subscribed" && pushRes.subscription) {
+        store.update((data) => {
+          const list = (data.caregiverPushSubscriptions || []).filter((s) => s.endpoint !== pushRes.subscription.endpoint);
+          list.push({ ...pushRes.subscription, addedAt: new Date().toISOString() });
+          data.caregiverPushSubscriptions = list.slice(-10);
+        });
+        sync.push();
+        toast("Notifications & Lock Screen push enabled for this device.", { type: "success" });
+        return true;
+      }
+    }
     toast(result.message || `Notification permission: ${result.state}`, { type: result.state === "denied" ? "error" : "info" });
   }
   if (action === "alarms") {
@@ -537,8 +603,8 @@ async function handleSettingsAction(target) {
   }
   if (action === "save-alert-endpoint") {
     const value = $("#caregiver-alert-endpoint")?.value.trim() || "";
-    if (value && !/^https:\/\//i.test(value) && !/^http:\/\/localhost(?::\d+)?(?:\/|$)/i.test(value)) {
-      toast("Use a valid HTTPS alert endpoint, or leave it blank.", { type: "error" });
+    if (value && !/^https:\/\//i.test(value) && !/^http:\/\/localhost(?::\d+)?(?:\/|$)/i.test(value) && !/^\.{0,2}\//.test(value)) {
+      toast("Use a valid HTTPS alert endpoint, /api/alert, or leave it blank.", { type: "error" });
     } else {
       store.update((data) => { data.settings.caregiverAlertEndpoint = value; });
       toast(value ? "Caregiver alert endpoint saved." : "Automatic endpoint removed; message handoff will be used.");
@@ -566,6 +632,9 @@ async function handleSettingsAction(target) {
 }
 
 async function handleGlobalClick(event) {
+  const handled = (globalThis.__memoCareHandledClicks ??= new WeakSet());
+  if (handled.has(event)) return;
+  handled.add(event);
   const target = event.target;
   if (!(target instanceof Element)) return;
   const callback = target.closest("[data-dialog-callback]");
@@ -608,7 +677,7 @@ async function handleGlobalClick(event) {
     try {
       await alarms.unlock();
       if ("Notification" in window && Notification.permission === "default") {
-        requestNotificationPermission().catch(() => {});
+        requestNotificationPermission().catch(() => { });
       }
       await alarms.ring({ id: `test-${Date.now()}`, title: "🔔 Test: Medicine Reminder", body: "This is how your medication reminders will sound and look!" });
     } catch (error) {
@@ -630,6 +699,10 @@ async function handleGlobalClick(event) {
       data.checkIns.push({ id: uid("checkin"), type: "okay", title: "I’m okay", timestamp: new Date().toISOString(), delivery: result.status });
       data.checkIns = data.checkIns.slice(-100);
     });
+    clearPendingCheckIn();
+    if (findVoicePrompt("checkin")) {
+      playFamiliarVoice("checkin").catch(() => { });
+    }
     offerCaregiverHandoff(result);
     renderRoute(activeRoute);
     return;
@@ -679,6 +752,8 @@ async function handleGlobalClick(event) {
     return;
   }
   if (await handleSettingsAction(target)) return;
+  if (await handleFamiliarVoiceAction(target, helpers)) return;
+  if (handleEscalationAction(target, helpers)) return;
   if (handleMedicationAction(target, helpers)) return;
   if (await handleMapAction(target, helpers)) return;
   if (await handleGameAction(target)) return;
@@ -691,7 +766,23 @@ function setupInputs() {
   document.addEventListener("input", (event) => {
     if (event.target.id === "memory-search") filterMemories(event.target.value);
   });
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Enter" && event.target.id === "ask-again-input") {
+      event.preventDefault();
+      document.querySelector('[data-fv-action="submit-ask"]')?.click();
+    }
+  });
   document.addEventListener("change", async (event) => {
+    const eveningInput = event.target.closest?.("[data-fv-evening]");
+    if (eveningInput && eveningInput.type !== "checkbox") {
+      await handleFamiliarVoiceAction(eveningInput, helpers);
+      return;
+    }
+    const alertInput = event.target.closest?.("[data-caregiver-alert]");
+    if (alertInput && alertInput.type !== "checkbox") {
+      await handleAssistanceAction(alertInput, helpers);
+      return;
+    }
     if (event.target.id !== "import-file") return;
     const [file] = event.target.files;
     if (!file) return;
@@ -744,6 +835,8 @@ async function registerServiceWorker() {
 }
 
 async function init() {
+  if (globalThis.__memoCareInitialized) return;
+  globalThis.__memoCareInitialized = true;
   store.load();
   await setLanguage(store.data.profile.language);
   setupAccessibility();
@@ -770,6 +863,10 @@ async function init() {
   updateProfileUI();
   if (store.data.settings.alarmsEnabled) alarms.start();
 
+  if (globalThis.__memoCareClickHandler) {
+    document.removeEventListener("click", globalThis.__memoCareClickHandler);
+  }
+  globalThis.__memoCareClickHandler = handleGlobalClick;
   document.addEventListener("click", handleGlobalClick);
   let lastPhoneNavigation = window.matchMedia("(max-width: 640px)").matches;
   addEventListener("resize", () => {
@@ -783,6 +880,15 @@ async function init() {
   updateOrientation();
   clearInterval(clockTimer);
   clockTimer = setInterval(updateOrientation, 30_000);
+  clearInterval(escalationTimer);
+  document.addEventListener("memocare:dose-recorded", (event) => {
+    const dose = event.detail;
+    if (!dose) return;
+    if (dose.status === "missed") evaluateMissedMedicineEscalation();
+    else clearPendingCheckIn();
+  });
+  evaluateAllEscalations();
+  escalationTimer = setInterval(() => evaluateAllEscalations(), 60_000);
   if (store.recovery?.length) {
     toast(store.recovery.join(" "), { type: "info", duration: 9000 });
   }
@@ -808,7 +914,7 @@ function setupCaregiverAlertsListener() {
     if (!alert) return;
 
     // Trigger loud siren beeps, speech TTS and local push notification
-    alarms.ringEmergency(alert).catch(() => {});
+    alarms.ringEmergency(alert).catch(() => { });
 
     // Render full-screen takeover overlay
     showCaregiverEmergencyOverlay(alert);
@@ -817,13 +923,20 @@ function setupCaregiverAlertsListener() {
   sync.addEventListener("caregiver-update", (event) => {
     const alert = event.detail;
     if (!alert || store.data.profile.role !== "caregiver") return;
-    const title = alert.type === "medication-due" ? "Medicine reminder" : "Caregiver update";
+    const title = alert.type === "medication-due"
+      ? "Medicine reminder"
+      : (alert.type === "repeated-question"
+        ? "Gentle caregiver note"
+        : (alert.type === "escalation" ? "Caregiver escalation notice" : "Caregiver update"));
     showLocalNotification(title, {
       body: alert.message || "There is a new update from your patient.",
       tag: alert.id || `caregiver-${alert.type}`,
-      requireInteraction: alert.type === "medication-missed"
+      requireInteraction: alert.type === "medication-missed" || alert.type === "escalation"
     });
-    toast(alert.message || "There is a new caregiver update.", { type: alert.type === "medication-missed" ? "warning" : "info", duration: 8000 });
+    toast(alert.message || "There is a new caregiver update.", {
+      type: (alert.type === "medication-missed" || alert.type === "escalation") ? "warning" : "info",
+      duration: 8000
+    });
   });
 
   sync.addEventListener("remote-update", () => {
@@ -832,7 +945,11 @@ function setupCaregiverAlertsListener() {
 
   alarms.addEventListener("alarm", (event) => {
     const item = event.detail;
-    if (!item || store.data.profile.role !== "patient" || !sync.linked || !item.id.startsWith("med:")) return;
+    if (!item || store.data.profile.role !== "patient") return;
+    if (!item.id.startsWith("test-")) {
+      startPendingCheckInIfNone(`Reminder: ${item.title}. Please confirm when ready.`);
+    }
+    if (!sync.linked || !item.id.startsWith("med:")) return;
     sync.sendAlert({
       type: "medication-due",
       patientName: store.data.profile.patientName || store.data.profile.name || "Patient",
@@ -843,7 +960,7 @@ function setupCaregiverAlertsListener() {
   // Request browser push notification permission if undecided
   if ("Notification" in window && Notification.permission === "default") {
     const requestOnce = () => {
-      requestNotificationPermission().catch(() => {});
+      requestNotificationPermission().catch(() => { });
       document.removeEventListener("click", requestOnce, true);
     };
     document.addEventListener("click", requestOnce, { once: true, capture: true });
@@ -901,7 +1018,7 @@ function showCaregiverEmergencyOverlay(alert) {
   const dismissBtn = overlay.querySelector("#emergency-dismiss-btn");
   dismissBtn?.addEventListener("click", () => {
     alarms.stopSound();
-    sync.acknowledgeAlert(alert.id).catch(() => {});
+    sync.acknowledgeAlert(alert.id).catch(() => { });
     overlay.remove();
   }, { once: true });
 }
@@ -927,7 +1044,7 @@ async function setupPatientNotifications() {
   alarms.unlock().catch(() => {
     // AudioContext requires a user gesture — will be unlocked on first click.
     const unlockOnce = () => {
-      alarms.unlock().catch(() => {});
+      alarms.unlock().catch(() => { });
       document.removeEventListener("click", unlockOnce, true);
     };
     document.addEventListener("click", unlockOnce, { once: true, capture: true });
