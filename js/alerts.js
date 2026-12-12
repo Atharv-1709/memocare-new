@@ -46,7 +46,7 @@ export async function sendPushOrEndpointAlert({ type, patientName, message, deta
     ? "./api/alert"
     : "";
   const rawEndpoint = customEndpoint || defaultPushEndpoint;
-  if (!rawEndpoint) return { attempted: false, delivered: false };
+  if (!rawEndpoint) return { attempted: false, delivered: false, isCustomEndpoint: false };
 
   let parsed;
   try {
@@ -92,11 +92,12 @@ export async function sendPushOrEndpointAlert({ type, patientName, message, deta
       });
       sync.push();
     }
-    return { attempted: true, delivered: true };
+    return { attempted: true, delivered: true, isCustomEndpoint: Boolean(customEndpoint) };
   } catch (error) {
     return {
       attempted: true,
       delivered: false,
+      isCustomEndpoint: Boolean(customEndpoint),
       error: error.name === "AbortError" ? "The caregiver alert service timed out." : (error.message || "The caregiver alert service could not be reached.")
     };
   }
@@ -140,18 +141,19 @@ export async function deliverCaregiverAlert(type, details = {}) {
     return { ...result, status: "delivered", channel, alertId };
   }
 
-  if (endpointResult.attempted && endpointResult.error) {
+  if (endpointResult.attempted && endpointResult.isCustomEndpoint && endpointResult.error) {
     return { ...result, status: "failed", error: endpointResult.error };
   }
 
   // 3. Fallback: SMS/WhatsApp handoff
   if (!contact?.phone) {
-    const why = firebaseError || (!store.data.profile.linkedRoomId ? "No caregiver room is linked." : "");
-    return { ...result, status: "unavailable", error: `${why ? `${why} ` : ""}Add an emergency contact phone number first.` };
+    const why = firebaseError || (!store.data.profile.linkedRoomId ? "No caregiver room linked yet." : "");
+    return { ...result, status: "saved-local", error: `${why ? `${why} ` : ""}Add an emergency contact phone number or link a caregiver room to notify.` };
   }
   return {
     ...result,
-    error: firebaseError || (!store.data.profile.linkedRoomId ? "No caregiver room linked and no push device registered." : "")
+    status: "pending",
+    error: firebaseError || ""
   };
 }
 

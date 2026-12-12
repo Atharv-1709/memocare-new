@@ -21,7 +21,7 @@ const FIRESTORE_VERSION = "10.14.1";
 const FIRESTORE_URL = `https://www.gstatic.com/firebasejs/${FIRESTORE_VERSION}/firebase-firestore.js`;
 const APP_URL = `https://www.gstatic.com/firebasejs/${FIRESTORE_VERSION}/firebase-app.js`;
 
-const SYNCED_FIELDS = ["medications", "doseHistory", "appointments", "reminders", "safePlaces", "voicePrompts", "mealLogs", "softSignals", "caregiverPushSubscriptions"];
+const SYNCED_FIELDS = ["medications", "doseHistory", "appointments", "reminders", "safePlaces", "voicePrompts", "mealLogs", "softSignals", "checkIns", "emergencyEvents", "caregiverPushSubscriptions"];
 
 function generateRoomId() {
   const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
@@ -110,6 +110,8 @@ class SyncService extends EventTarget {
       voicePrompts: store.data.voicePrompts,
       mealLogs: store.data.mealLogs.slice(-60),
       softSignals: store.data.softSignals.slice(-30),
+      checkIns: store.data.checkIns.slice(-50),
+      emergencyEvents: store.data.emergencyEvents.slice(-50),
       pendingCheckIn: store.data.pendingCheckIn || null,
       caregiverPushSubscriptions: store.data.caregiverPushSubscriptions || [],
       eveningCalm: store.data.settings.eveningCalm,
@@ -392,6 +394,8 @@ class SyncService extends EventTarget {
         voicePrompts: store.data.voicePrompts,
         mealLogs: store.data.mealLogs.slice(-60),
         softSignals: store.data.softSignals.slice(-30),
+        checkIns: store.data.checkIns.slice(-50),
+        emergencyEvents: store.data.emergencyEvents.slice(-50),
         pendingCheckIn: store.data.pendingCheckIn || null,
         eveningCalm: store.data.settings.eveningCalm,
         caregiverAlerts: store.data.settings.caregiverAlerts,

@@ -859,9 +859,10 @@ async function handleGlobalClick(event) {
   if (target.closest('[data-action="check-in"]')) {
     const result = await deliverCaregiverAlert("okay");
     store.update((data) => {
-      data.checkIns.push({ id: uid("checkin"), type: "okay", title: "I’m okay", timestamp: new Date().toISOString(), delivery: result.status });
+      data.checkIns.push({ id: uid("checkin"), type: "okay", title: "I’m okay", timestamp: new Date().toISOString(), delivery: result.status, notes: result.error || "" });
       data.checkIns = data.checkIns.slice(-100);
     });
+    sync.push();
     clearPendingCheckIn();
     if (findVoicePrompt("checkin")) {
       playFamiliarVoice("checkin").catch(() => { });

@@ -452,8 +452,22 @@ export function caregiverPage() {
         <article class="card span-6">
           <div class="card-header"><div><h3>Check-ins and emergency events</h3></div></div>
           <div class="data-list">
-            ${store.data.checkIns.slice(-3).reverse().map((item) => `<div class="data-row"><div><strong>${escapeHtml(item.title)}</strong><p>${formatDate(item.timestamp, getLanguageMeta().locale, { dateStyle: "medium", timeStyle: "short" })} · ${escapeHtml(item.delivery || "not-sent")}</p></div></div>`).join("") || '<p>No check-ins saved.</p>'}
-            ${store.data.emergencyEvents.slice(-3).reverse().map((item) => `<div class="data-row"><div><strong>${escapeHtml(item.type)}</strong><p>${formatDate(item.timestamp, getLanguageMeta().locale, { dateStyle: "medium", timeStyle: "short" })} · ${escapeHtml(item.delivery || "not-sent")}</p></div></div>`).join("")}
+            ${store.data.checkIns.slice(-3).reverse().map((item) => {
+              const label = item.delivery === "delivered" ? "delivered"
+                : item.delivery === "pending" ? "SMS / WhatsApp handoff ready"
+                : (item.delivery === "saved-local" || item.delivery === "unavailable") ? "saved on device (link room or add contact to notify)"
+                : item.delivery === "failed" ? `delivery failed${item.notes ? ` (${item.notes})` : ""}`
+                : (item.delivery || "saved");
+              return `<div class="data-row"><div><strong>${escapeHtml(item.title)}</strong><p>${formatDate(item.timestamp, getLanguageMeta().locale, { dateStyle: "medium", timeStyle: "short" })} · ${escapeHtml(label)}</p></div></div>`;
+            }).join("") || '<p>No check-ins saved.</p>'}
+            ${store.data.emergencyEvents.slice(-3).reverse().map((item) => {
+              const label = item.delivery === "delivered" ? "delivered"
+                : item.delivery === "pending" ? "SMS / WhatsApp handoff ready"
+                : (item.delivery === "saved-local" || item.delivery === "unavailable") ? "saved on device (link room or add contact to notify)"
+                : item.delivery === "failed" ? `delivery failed${item.notes ? ` (${item.notes})` : ""}`
+                : (item.delivery || "saved");
+              return `<div class="data-row"><div><strong>${escapeHtml(item.type)}</strong><p>${formatDate(item.timestamp, getLanguageMeta().locale, { dateStyle: "medium", timeStyle: "short" })} · ${escapeHtml(label)}</p></div></div>`;
+            }).join("")}
           </div>
           <p><strong>Safe-place status:</strong> ${permissions.location ? (store.data.settings.continuousLocation ? "Location sharing enabled while Safe Places is open" : "Location visible but continuous sharing is off") : "Hidden by patient preference"}</p>
         </article>
@@ -852,8 +866,9 @@ export async function handleAssistanceAction(target, helpers) {
         }
         const result = await deliverCaregiverAlert("lost", position || {});
         store.update((data) => {
-          data.emergencyEvents.push({ id: uid("event"), type: "lost-mode", title: "I’m lost activated", timestamp: new Date().toISOString(), delivery: result.status });
+          data.emergencyEvents.push({ id: uid("event"), type: "lost-mode", title: "I’m lost activated", timestamp: new Date().toISOString(), delivery: result.status, notes: result.error || "" });
         });
+        sync.push();
         offerCaregiverHandoff(result, { urgent: true });
       }
     });
@@ -893,8 +908,9 @@ export async function handleAssistanceAction(target, helpers) {
 
         const result = await deliverCaregiverAlert("emergency", position || {});
         store.update((data) => {
-          data.emergencyEvents.push({ id: uid("event"), type: "audible-alert", title: "Emergency alarm", timestamp: new Date().toISOString(), delivery: result.status });
+          data.emergencyEvents.push({ id: uid("event"), type: "audible-alert", title: "Emergency alarm", timestamp: new Date().toISOString(), delivery: result.status, notes: result.error || "" });
         });
+        sync.push();
         offerCaregiverHandoff(result, { urgent: true });
       }
     });

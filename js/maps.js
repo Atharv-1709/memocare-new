@@ -210,7 +210,8 @@ class MapService extends EventTarget {
       this.outsideZone = true;
       alarms.ring({ id: "safety-zone", title: "Safety-zone alert", body: "You are outside the saved safety zone. Open directions home." }).catch(() => {});
       const result = await deliverCaregiverAlert("outside-zone", this.position);
-      store.update((data) => data.emergencyEvents.push({ id: uid("event"), type: "outside-zone", title: "Outside safety zone", timestamp: new Date().toISOString(), delivery: result.status }));
+      store.update((data) => data.emergencyEvents.push({ id: uid("event"), type: "outside-zone", title: "Outside safety zone", timestamp: new Date().toISOString(), delivery: result.status, notes: result.error || "" }));
+      sync.push();
       offerCaregiverHandoff(result, { urgent: true });
       this.emit("outside-zone", { distance, delivery: result.status });
     }
