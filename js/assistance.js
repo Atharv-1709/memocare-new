@@ -358,7 +358,17 @@ export function emergencyPage() {
   const regionNumber = store.data.settings.regionEmergencyNumber;
   return `
     <section class="page-section help-page">
-      <div class="page-intro"><div><p class="eyebrow">Urgent support</p><h2>${t("emergency.title")}</h2><p>Choose one clear action. A calm check-in notice may be sent to your caregiver when Emergency Help is opened.</p></div></div>
+      <div class="page-intro"><div><p class="eyebrow">Urgent support</p><h2>${t("emergency.title")}</h2><p>Call local emergency services or family directly if someone may be in danger.</p></div></div>
+      <article class="card emergency-confirm-card" id="emergency-confirm-card" role="region" aria-label="Emergency Help confirmation">
+        <h3>Emergency Help</h3>
+        <p>If this is a real emergency, call local emergency services now or go to the nearest hospital. MemoCare cannot call an ambulance or guarantee help will arrive.</p>
+        <div class="row-actions">
+          ${emergencyPerson?.phone ? `<a class="button button-danger" href="tel:${escapeHtml(emergencyPerson.phone)}">Call family</a>` : '<button class="button button-danger" type="button" data-route-action="people">Call family</button>'}
+          <button class="button button-secondary" type="button" data-emergency-action="show-contacts">Show emergency contacts</button>
+          <button class="button button-secondary" type="button" data-emergency-action="show-address">Show saved address</button>
+          <button class="button button-primary" type="button" data-emergency-action="acknowledge-disclaimer">I understand</button>
+        </div>
+      </article>
       <div class="emergency-layout">
         <article class="card emergency-primary">
           <h3>${t("emergency.call")}</h3>
@@ -369,13 +379,14 @@ export function emergencyPage() {
             <button class="button button-secondary" type="button" data-emergency-action="lost">${t("emergency.lost")}</button>
             <button class="button button-danger" type="button" data-emergency-action="alert">Send caregiver emergency alert</button>
           </div>
-          <p class="help-text">Pressing “Send caregiver emergency alert” asks for confirmation and triggers the urgent siren and GPS alert. Opening this page only logs a calm check-in notice for your linked caregiver if enabled.</p>
-          <button class="button button-secondary" type="button" data-read-text="If you are in immediate danger, call the configured emergency number. Stay where you feel safe and use location sharing only when you choose.">${t("common.readAloud")}</button>
+          <p class="help-text">MemoCare cannot call an ambulance or guarantee help will arrive. Pressing “Send caregiver emergency alert” asks for confirmation first.</p>
+          <button class="button button-secondary" type="button" data-read-text="If this is a real emergency, call local emergency services now or go to the nearest hospital. MemoCare cannot call an ambulance or guarantee help will arrive.">${t("common.readAloud")}</button>
         </article>
-        <article class="card medical-card">
+        <article class="card medical-card" id="emergency-contacts-card">
           <h3>Medical information card</h3>
           <p><strong>Name:</strong> ${escapeHtml(store.data.profile.patientName || (store.data.profile.role === "patient" ? store.data.profile.name : "") || "Not set")}</p>
-           <p><strong>Emergency contact:</strong> ${emergencyPerson ? `${escapeHtml(emergencyPerson.name)} · <a href="tel:${escapeHtml(emergencyPerson.phone)}">${escapeHtml(emergencyPerson.phone)}</a>` : "Not set"}</p>
+          <p><strong>Emergency contact:</strong> ${emergencyPerson ? `${escapeHtml(emergencyPerson.name)} · <a href="tel:${escapeHtml(emergencyPerson.phone)}">${escapeHtml(emergencyPerson.phone)}</a>` : "Not set"}</p>
+          <p><strong>Saved home address:</strong> ${escapeHtml(home?.address || "No home address saved")}</p>
           <p><strong>Current medicines:</strong> ${escapeHtml(store.data.medications.map((item) => `${item.name} ${item.dosage}`).join(", ") || "None saved")}</p>
           <button class="button button-secondary" type="button" data-read-text="My name is ${escapeHtml(store.data.profile.patientName || (store.data.profile.role === "patient" ? store.data.profile.name : "") || "not set")}. My emergency contact is ${escapeHtml(emergencyPerson?.name || "not set")}.">${t("common.readAloud")}</button>
         </article>
@@ -795,6 +806,25 @@ export async function handleAssistanceAction(target, helpers) {
   }
 
   const emergencyAction = target.closest("[data-emergency-action]")?.dataset.emergencyAction;
+  if (emergencyAction === "show-contacts") {
+    const card = document.getElementById("emergency-contacts-card");
+    if (card) card.scrollIntoView({ behavior: "smooth" });
+    else helpers.refresh();
+    return true;
+  }
+  if (emergencyAction === "show-address") {
+    const panel = document.getElementById("lost-panel");
+    if (panel) {
+      panel.hidden = false;
+      panel.scrollIntoView({ behavior: "smooth" });
+    }
+    return true;
+  }
+  if (emergencyAction === "acknowledge-disclaimer") {
+    const card = document.getElementById("emergency-confirm-card");
+    if (card) card.hidden = true;
+    return true;
+  }
   if (emergencyAction === "lost") {
     helpers.confirm({
       title: "Send an I’m lost alert?",
@@ -897,26 +927,42 @@ export async function handleAssistanceAction(target, helpers) {
       toast("Ask your caregiver for a 6-character room code to join.", { type: "info" });
       return true;
     }
-    try {
-      const roomId = await sync.createRoom();
-      toast(`Room created! Code: ${roomId}. Share it with the patient.`, { duration: 10000 });
-      helpers.refresh();
-    } catch (error) {
-      toast(error.message || "Could not create a sync room.", { type: "error", duration: 8000 });
-    }
+    helpers.confirm({
+      title: "Confirm patient-caregiver link",
+      message: "A caregiver will be able to see selected care information, reminders, check-ins, alerts and emergency-related details for this patient. Only continue if the patient has agreed, or if you have appropriate legal authority to support them.",
+      confirmLabel: "Confirm link",
+      cancelLabel: "Cancel",
+      async onConfirm() {
+        try {
+          const roomId = await sync.createRoom();
+          toast(`Room created! Code: ${roomId}. Share it with the patient.`, { duration: 10000 });
+          helpers.refresh();
+        } catch (error) {
+          toast(error.message || "This account could not be linked. Check the invite and try again.", { type: "error", duration: 8000 });
+        }
+      }
+    });
     return true;
   }
   if (syncAction === "join") {
     const input = document.getElementById("sync-join-input");
     const code = (input?.value || "").trim().toUpperCase();
     if (!code) { toast("Enter a 6-character room code first.", { type: "error" }); return true; }
-    try {
-      await sync.joinRoom(code);
-      toast(`Joined room ${code}! You are now linked.`, { duration: 8000 });
-      helpers.refresh();
-    } catch (error) {
-      toast(error.message || "Could not join that room.", { type: "error", duration: 8000 });
-    }
+    helpers.confirm({
+      title: "Confirm patient-caregiver link",
+      message: "A caregiver will be able to see selected care information, reminders, check-ins, alerts and emergency-related details for this patient. Only continue if the patient has agreed, or if you have appropriate legal authority to support them.",
+      confirmLabel: "Confirm link",
+      cancelLabel: "Cancel",
+      async onConfirm() {
+        try {
+          await sync.joinRoom(code);
+          toast(`Joined room ${code}! You are now linked.`, { duration: 8000 });
+          helpers.refresh();
+        } catch (error) {
+          toast(error.message || "This account could not be linked. Check the invite and try again.", { type: "error", duration: 8000 });
+        }
+      }
+    });
     return true;
   }
   if (syncAction === "copy-code") {

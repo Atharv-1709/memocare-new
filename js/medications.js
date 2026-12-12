@@ -300,6 +300,7 @@ export function medicationPage() {
         ${isCaregiver ? `<div class="page-actions"><button class="button button-primary" type="button" data-med-action="add">${t("medications.add")}</button></div>` : ""}
       </div>
       <div class="banner banner-warning"><strong>Medical disclaimer</strong><br>${t("medical.disclaimer")}</div>
+      <p class="help-text">MemoCare reminders are only a support tool. Always follow your doctor’s advice and medicine label.</p>
       ${!isCaregiver ? '<div class="banner"><strong>View only</strong><br>Your caregiver manages your medication list.</div>' : ""}
       <div class="summary-row">
         <div class="summary-item"><strong>${store.data.medications.length}</strong><span>medications</span></div>
@@ -318,7 +319,7 @@ export function todayMedicationTimeline() {
   const due = dueMedications();
   return due.length
     ? `<div class="timeline">${due.map((item) => medicationCard(item, { timeline: true })).join("")}</div>`
-    : '<div class="empty-state"><p>No scheduled medication for today.</p></div>';
+    : '<div class="empty-state"><p>There is no scheduled medicine to confirm right now. Check Today for your next routine or appointment.</p></div>';
 }
 
 export function handleMedicationAction(target, helpers) {
@@ -371,7 +372,10 @@ export function handleMedicationAction(target, helpers) {
       confirmLabel: status === "taken" ? "Yes, taken" : `Mark ${status}`,
       onConfirm() {
         const event = recordDose(medication.id, status);
-        toast(`Dose marked ${status}.`, {
+        const msg = status === "taken"
+          ? "Saved. If this was marked by mistake, update it now or tell your caregiver."
+          : `Dose marked ${status}.`;
+        toast(msg, {
           actionLabel: "Undo",
           onAction: () => {
             undoDose(event.id);

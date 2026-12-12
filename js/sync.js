@@ -79,6 +79,9 @@ class SyncService extends EventTarget {
    * Returns the room ID.
    */
   async createRoom() {
+    if (typeof navigator !== "undefined" && !navigator.onLine) {
+      throw new Error("This information is not available offline yet.");
+    }
     const ready = await this._init();
     if (!ready) throw new Error("Firebase is not configured. Add your Firebase config to config/auth-config.js.");
 
@@ -116,15 +119,18 @@ class SyncService extends EventTarget {
    * Join an existing room with a known room ID.
    */
   async joinRoom(roomId) {
+    if (typeof navigator !== "undefined" && !navigator.onLine) {
+      throw new Error("This information is not available offline yet.");
+    }
     const clean = String(roomId).trim().toUpperCase().replace(/[^A-Z0-9]/g, "");
-    if (clean.length !== 6) throw new Error("Room code must be 6 characters (e.g. ABC123).");
+    if (clean.length !== 6) throw new Error("This account could not be linked. Check the invite and try again.");
 
     const ready = await this._init();
     if (!ready) throw new Error("Firebase is not configured. Add your Firebase config to config/auth-config.js.");
 
     const ref = this.api.doc(this.db, "careRooms", clean);
     const snap = await this.api.getDoc(ref);
-    if (!snap.exists()) throw new Error(`Room "${clean}" was not found. Check the code and try again.`);
+    if (!snap.exists()) throw new Error("This account could not be linked. Check the invite and try again.");
 
     // Update name fields for this role
     const role = store.data.profile.role;

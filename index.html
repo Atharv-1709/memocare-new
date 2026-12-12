@@ -4,9 +4,9 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-  <meta name="theme-color" content="#f4f1eb">
+  <meta name="theme-color" content="#FFF8F2">
   <meta name="description"
-    content="MemoCare is a private, accessible memory, medication, safety, and daily-assistance companion.">
+  content="MemoCare — Care, remembered. Medicines, memories, games, safety and emergency help.">
   <title>MemoCare</title>
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" href="./icons/icon-192.png">
@@ -44,7 +44,7 @@
       <div class="sidebar-footer">
         <span id="local-data-status" class="status-pill status-safe">On-device data</span>
         <button class="button button-ghost button-block" type="button" data-action="open-accessibility">
-          <span aria-hidden="true">Aa</span> <span data-i18n="a11y.title">Accessibility</span>
+          <span aria-hidden="true">Aa</span> <span data-i18n="a11y.title">Make MemoCare easier to use</span>
         </button>
       </div>
     </aside>
@@ -53,7 +53,12 @@
       <header class="topbar glass-panel">
         <div>
           <p class="eyebrow" id="orientation-date"></p>
-          <h1 class="topbar-title" id="route-title">Home</h1>
+          <div class="topbar-title-row">
+            <h1 class="topbar-title" id="route-title">Home</h1>
+            <span class="beta-badge"
+              title="MemoCare is still being tested. Some features may change or may not work perfectly."
+              aria-label="Beta: MemoCare is still being tested. Some features may change or may not work perfectly.">Beta</span>
+          </div>
         </div>
         <div class="topbar-actions">
           <button class="icon-button" type="button" data-action="speak-page" aria-label="Read this page aloud"
@@ -72,6 +77,17 @@
       </header>
 
       <main id="main-content" tabindex="-1"></main>
+
+      <footer class="app-footer" aria-label="Legal and support">
+        <nav class="app-footer-links" aria-label="Legal links">
+          <a href="#terms" data-route-link="terms">Terms of Use</a>
+          <a href="#privacy" data-route-link="privacy">Privacy Policy</a>
+          <a href="#disclaimer" data-route-link="disclaimer">Medical &amp; Emergency Disclaimer</a>
+          <a href="#settings" data-route-link="settings">Contact / Support</a>
+        </nav>
+        <p class="app-footer-note">MemoCare is a student/non-commercial beta care-support tool for India. It is not a
+          medical, emergency or diagnostic service.</p>
+      </footer>
     </div>
   </div>
 
@@ -114,14 +130,14 @@
     <form method="dialog" class="dialog-shell">
       <div class="dialog-header">
         <div>
-          <p class="eyebrow">Make MemoCare easier to use</p>
-          <h2 data-i18n="a11y.title">Accessibility</h2>
+          <p class="eyebrow">Accessibility settings</p>
+          <h2 data-i18n="a11y.title">Make MemoCare easier to use</h2>
         </div>
         <button class="icon-button" value="cancel" aria-label="Close accessibility settings">×</button>
       </div>
       <div class="dialog-body settings-stack">
         <label class="setting-row">
-          <span><strong data-i18n="a11y.textSize">Text size</strong><small>Increase all interface text.</small></span>
+          <span><strong data-i18n="a11y.textSize">Larger text</strong><small>Increase all interface text.</small></span>
           <select id="text-size-control">
             <option value="normal">Normal</option>
             <option value="large">Large</option>
@@ -134,11 +150,11 @@
           <input id="contrast-control" type="checkbox" role="switch">
         </label>
         <label class="setting-row">
-          <span><strong data-i18n="a11y.motion">Reduce motion</strong><small>Stops decorative movement.</small></span>
+          <span><strong data-i18n="a11y.motion">Reduced motion</strong><small>Stops decorative movement.</small></span>
           <input id="motion-control" type="checkbox" role="switch">
         </label>
         <label class="setting-row">
-          <span><strong data-i18n="a11y.buttons">Large buttons</strong><small>Bigger touch targets.</small></span>
+          <span><strong data-i18n="a11y.buttons">Bigger buttons</strong><small>Larger touch targets.</small></span>
           <input id="large-buttons-control" type="checkbox" role="switch">
         </label>
         <label class="setting-row">
@@ -148,7 +164,7 @@
         </label>
       </div>
       <div class="dialog-actions">
-        <button class="button button-primary" value="cancel" data-i18n="common.done">Done</button>
+        <button class="button button-primary" value="cancel" data-i18n="a11y.save">Save changes</button>
       </div>
     </form>
   </dialog>

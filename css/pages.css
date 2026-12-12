@@ -654,6 +654,89 @@
   .sync-link-card .button {
     width: 100%;
   }
+  .trust-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* ── Quiet Trust Section & Legal Pages ─────────────────────────────────── */
+.trust-section {
+  background: transparent;
+  border: 1px solid var(--border);
+  box-shadow: none;
+  padding: 0.85rem 1rem;
+}
+.trust-summary {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.4rem 1rem;
+  cursor: pointer;
+  color: var(--text-muted);
+  font-size: 0.9rem;
+  list-style: none;
+}
+.trust-summary strong {
+  color: var(--text);
+  font-weight: 700;
+}
+.trust-summary::after {
+  content: "▾";
+  font-size: 0.85rem;
+}
+.trust-section[open] .trust-summary::after {
+  content: "▴";
+}
+.trust-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.75rem;
+  margin-top: 0.9rem;
+}
+.trust-card {
+  padding: 0.8rem 0.9rem;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface-strong);
+}
+.trust-card h4 {
+  margin: 0 0 0.25rem;
+  font-size: 0.95rem;
+  color: var(--primary);
+}
+.trust-card p {
+  margin: 0;
+  font-size: 0.86rem;
+  color: var(--text-muted);
+}
+.trust-disclaimer {
+  margin: 0.75rem 0 0;
+  font-size: 0.82rem;
+  color: var(--text-muted);
+}
+.emergency-confirm-card {
+  border: 2px solid var(--danger);
+  background: color-mix(in srgb, var(--danger) 6%, var(--surface-strong));
+}
+.emergency-confirm-card h3 {
+  margin: 0 0 0.4rem;
+  color: var(--danger);
+}
+.legal-card h3, .legal-card h2 {
+  margin: 1.25rem 0 0.35rem;
+  font-size: 1.08rem;
+  color: var(--primary-strong);
+}
+.legal-card p {
+  margin: 0 0 0.65rem;
+  line-height: 1.6;
+}
+.legal-highlight {
+  padding: 0.85rem 1rem;
+  border-radius: 12px;
+  border-inline-start: 4px solid var(--primary);
+  background: var(--surface-muted);
 }
 
 @media (max-width: 400px) {

@@ -2,30 +2,32 @@
   color-scheme: light;
   --font-sans: "Segoe UI", system-ui, -apple-system, sans-serif;
   --font-display: "Trebuchet MS", "Segoe UI", system-ui, sans-serif;
-  /* MemoCare palette: warm, welcoming, and calm. */
+  /* MemoCare palette: warm, calm, trustworthy. */
   --pink: #ff84ba;
   --yellow: #ffdf82;
   --blue: #99c2ff;
-  --off-white: #ffefe3;
+  --off-white: #FFF8F2;
 
   /* Supporting colours keep text and controls readable against the palette. */
-  --bg: var(--off-white);
-  --bg-warm: #fff8f2;
-  --surface: #fffaf6;
-  --surface-strong: #fffdfb;
-  --surface-muted: #f8e5d8;
+  --bg: #FFF8F2;
+  --bg-warm: #FFF8F2;
+  --surface: #fffdfb;
+  --surface-strong: #ffffff;
+  --surface-muted: #f5ebe2;
   --text: #263238;
   --text-muted: #52616b;
-  --primary: #2f5f9d;
-  --primary-strong: #234a7e;
+  --primary: #174F9D;
+  --primary-strong: #0B376F;
+  --secondary-blue: #2F5F9D;
+  --accent: #0B376F;
   --secondary: #b43f72;
   --teal: #176b63;
   --success: #277a55;
   --warning: #8b5e18;
   --danger: #a8323b;
   --danger-strong: #81252d;
-  --hero: #263f65;
-  --hero-text: #fffaf2;
+  --hero: #0B376F;
+  --hero-text: #FFF8F2;
   --border: #e1cfc3;
   --border-highlight: #ffffff;
   --focus: #174f9d;

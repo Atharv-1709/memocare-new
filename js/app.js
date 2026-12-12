@@ -29,6 +29,7 @@ import { alarms, deliverCaregiverAlert, emergencyContact, offerCaregiverHandoff 
 import { gamesPage, handleGameAction } from "./games.js";
 import { faceRecognition, handleFaceAction, recognitionPage } from "./recognition.js";
 import { aiPage, handleAiAction, setupAiForm } from "./ai.js";
+import { disclaimerPage, privacyPage, termsPage } from "./legal.js";
 import {
   askAgainCardMarkup,
   computeNextAction,
@@ -94,7 +95,7 @@ export function isRouteAllowedForRole(routeId, role = store.data.profile.role) {
 
 function renderNavigation() {
   const simpleIds = new Set(["home", "today", "medications", "people", "places", "emergency"]);
-  const allowedRoutes = routes.filter((route) => isRouteAllowedForRole(route.id));
+  const allowedRoutes = routes.filter((route) => !route.hiddenInNav && isRouteAllowedForRole(route.id));
 
   const desktopRoutes = store.data.settings.simplified
     ? allowedRoutes.filter((route) => simpleIds.has(route.id))
@@ -104,7 +105,7 @@ function renderNavigation() {
   const mobileMoreRoutes = allowedRoutes.filter((route) => !mobileCoreIds.includes(route.id));
   const phoneView = typeof window !== "undefined" && window.matchMedia("(max-width: 640px)").matches;
   const mobileRoutes = phoneView
-    ? allowedRoutes
+    ? (store.data.settings.simplified ? [...desktopRoutes, { id: "more", icon: "⋯", titleKey: "nav.more" }] : allowedRoutes)
     : [...mobileCoreRoutes, { id: "more", icon: "⋯", titleKey: "nav.more" }];
   $("#desktop-nav").innerHTML = navMarkup(desktopRoutes);
   $("#mobile-nav").innerHTML = navMarkup(mobileRoutes);
@@ -157,6 +158,32 @@ function _routineStepsPreview(routine) {
   return `<ul class="dashboard-routine-steps">${routine.steps.slice(0, 4).map((step, i) => `<li class="dashboard-routine-step${routine.completedAt ? " step-done" : ""}"><span class="step-num">${i + 1}</span><span>${escapeHtml(step)}</span></li>`).join("")}</ul>`;
 }
 
+function trustSectionMarkup() {
+  return `
+    <details class="card trust-section">
+      <summary class="trust-summary">
+        <strong>Built for calm care, not confusion</strong>
+        <span>About MemoCare’s India beta safety approach</span>
+      </summary>
+      <div class="trust-grid">
+        <article class="trust-card">
+          <h4>For patients</h4>
+          <p>One clear next action, medicines, memories, safe places and emergency help.</p>
+        </article>
+        <article class="trust-card">
+          <h4>For caregivers</h4>
+          <p>Check-ins, alerts, adherence support and linked-patient care.</p>
+        </article>
+        <article class="trust-card">
+          <h4>For safety</h4>
+          <p>Offline access, accessibility settings and clear emergency guidance.</p>
+        </article>
+      </div>
+      <p class="trust-disclaimer">MemoCare supports care routines. It does not replace doctors, caregivers, emergency services or professional medical advice.</p>
+    </details>
+  `;
+}
+
 function homePage() {
   const locale = getLanguageMeta().locale;
   const now = new Date();
@@ -179,9 +206,8 @@ function homePage() {
     .sort((a, b) => `${a.date}${a.time}`.localeCompare(`${b.date}${b.time}`))
     .slice(0, 4);
 
-  // Patients should see the calm, action-first experience by default. Caregivers
-  // keep the dashboard view, while simplified mode remains available to either role.
-  if (store.data.settings.simplified || !isCaregiver) {
+  // Simplified / calm patient experience (default for patients, optional for caregivers).
+  if (store.data.settings.simplified) {
     if (isEveningCalmActive(now, { allowAuto: !isCaregiver })) {
       return eveningCalmMarkup(now);
     }
@@ -197,41 +223,164 @@ function homePage() {
           <button class="simple-action" type="button" data-route-action="people"><span aria-hidden="true">☺</span><strong>Call family</strong><small>Talk to someone</small></button>
           <button class="simple-action simple-action-danger" type="button" data-route-action="emergency"><span aria-hidden="true">!</span><strong>Emergency help</strong><small>Open help options</small></button>
           <button class="simple-action" type="button" data-route-action="places"><span aria-hidden="true">⌖</span><strong>Find home</strong></button>
-          <button class="simple-action" type="button" data-route-action="games"><span aria-hidden="true">◆</span><strong>Memory games</strong></button>
+          <button class="simple-action" type="button" data-action="open-more-help"><span aria-hidden="true">⋯</span><strong>More help</strong><small>Games, AI &amp; settings</small></button>
         </div>
-        <button class="button button-secondary button-block" type="button" data-route-action="today">Open today’s plan</button>
+        ${trustSectionMarkup()}
       </section>`;
   }
 
   const nextActionPreview = computeNextAction(now);
   const voiceClipsCount = (store.data.voicePrompts || []).length;
   const eveningCfg = store.data.settings.eveningCalm || { enabled: true, startTime: "18:00", endTime: "21:30" };
-
-  // ── Full dashboard ────────────────────────────────────────────────────────
   const panelLabel = isCaregiver ? "Caregiver panel" : "Patient panel";
   const heroBadgeClass = isCaregiver ? "hero-badge hero-badge-caregiver" : "hero-badge hero-badge-patient";
 
+  if (!isCaregiver) {
+    if (isEveningCalmActive(now, { allowAuto: true })) {
+      return eveningCalmMarkup(now);
+    }
+    return `
+      <section class="page-section">
+        <article class="card hero-card">
+          <div class="hero-badge-row">
+            <span class="${heroBadgeClass}">${panelLabel}</span>
+            <span class="hero-date-chip">${formatDate(now, locale, { weekday: "long", day: "numeric", month: "long", year: "numeric" })}</span>
+          </div>
+          <h2>${escapeHtml(greeting)}${activeName ? `, ${escapeHtml(activeName)}` : ""}.</h2>
+          <p>${t("home.subtitle")} Take your time—MemoCare is here to guide you, one step at a time.</p>
+          <div class="hero-actions">
+            <button class="button button-primary" type="button" data-action="voice-help">${t("home.voice")}</button>
+            <button class="button button-secondary" type="button" data-action="check-in">I'm okay</button>
+            <button class="button button-secondary" type="button" data-action="test-alarm" title="Test your reminder sound">🔔 Test Alarm</button>
+            <button class="button button-danger" type="button" data-action="open-emergency">${t("home.emergency")}</button>
+          </div>
+        </article>
+
+        <div class="summary-row summary-row-5">
+          <div class="summary-item">
+            <strong id="live-clock">${new Intl.DateTimeFormat(locale, { hour: "numeric", minute: "2-digit" }).format(now)}</strong>
+            <span>current time</span>
+          </div>
+          <div class="summary-item ${due.length > 0 ? "summary-item-warn" : ""}">
+            <strong>${due.length}</strong>
+            <span>doses today</span>
+          </div>
+          <div class="summary-item">
+            <strong>${totalRoutines > 0 ? `${todayRoutinesDone}/${totalRoutines}` : "0"}</strong>
+            <span>routines done</span>
+          </div>
+          <div class="summary-item">
+            <strong>${upcomingItems.length}</strong>
+            <span>upcoming events</span>
+          </div>
+          <div class="summary-item ${adherence.rate < 70 ? "summary-item-warn" : "summary-item-ok"}">
+            <strong>${adherence.rate}%</strong>
+            <span>7-day adherence</span>
+          </div>
+        </div>
+
+        <div class="dashboard-grid">
+          <div class="span-12">${pendingCheckInBannerMarkup()}</div>
+          <div class="span-6">${nextActionCardMarkup(now)}</div>
+          <div class="span-6">${askAgainCardMarkup()}</div>
+
+          <!-- ── Today's routine preview ── -->
+          <article class="card span-12">
+            <div class="card-header">
+              <div>
+                <h3>Today's routine</h3>
+                <p class="card-subtitle">${totalRoutines === 0 ? "No routines set up yet." : `${todayRoutinesDone} of ${totalRoutines} complete · tap a step to mark done`}</p>
+              </div>
+              <a href="#today">View full plan →</a>
+            </div>
+            ${routines.length ? `
+            <div class="dashboard-routine-row">
+              ${routines.map((routine) => `
+                <div class="dashboard-routine-card ${routine.completedAt ? "routine-completed" : ""}">
+                  <div class="dashboard-routine-header">
+                    <span class="dashboard-routine-time">${escapeHtml(routine.time || "Any time")}</span>
+                    <strong class="dashboard-routine-name">${escapeHtml(routine.name)}</strong>
+                    ${routine.completedAt ? '<span class="status-pill status-safe" style="font-size:0.72rem">✓ Done</span>' : '<span class="status-pill status-info" style="font-size:0.72rem">Pending</span>'}
+                  </div>
+                  ${_routineStepsPreview(routine)}
+                  ${!routine.completedAt ? `<button class="button button-success button-small" style="margin-top:0.6rem;width:100%" type="button" data-routine-done-id="${escapeHtml(routine.id)}">Mark complete</button>` : ""}
+                </div>
+              `).join("")}
+              ${store.data.routines.length > 3 ? `<div class="dashboard-routine-card dashboard-routine-more"><a href="#today" class="button button-ghost button-block">+${store.data.routines.length - 3} more routines</a></div>` : ""}
+            </div>` : `<div class="empty-state"><p>No routines scheduled. Ask your caregiver to set them up.</p></div>`}
+          </article>
+
+          <!-- ── Today's medication ── -->
+          <article class="card span-7">
+            <div class="card-header">
+              <div>
+                <h3>Today's medication</h3>
+                <p class="card-subtitle">${nextDose ? `Next: ${escapeHtml(nextDose.name)}${nextDose.time ? ` at ${formatTime(nextDose.time, locale)}` : ""}` : "No dose pending confirmation."}</p>
+              </div>
+              <a href="#medications">View all</a>
+            </div>
+            ${todayMedicationTimeline()}
+          </article>
+
+          <!-- ── Quick navigation ── -->
+          <article class="card span-5">
+            <div class="card-header"><div><h3>${t("home.question")}</h3><p class="card-subtitle">Clear shortcuts.</p></div></div>
+            <div class="quick-grid">
+              <button class="quick-action" type="button" data-route-action="medications"><span>✚</span><span><strong>${t("nav.medications")}</strong><small>Medication schedule</small></span></button>
+              <button class="quick-action" type="button" data-route-action="today"><span>◷</span><span><strong>Today's plan</strong><small>Routines &amp; appointments</small></span></button>
+              <button class="quick-action" type="button" data-route-action="places"><span>⌖</span><span><strong>Find home</strong><small>Safe places &amp; directions</small></span></button>
+              <button class="quick-action" type="button" data-route-action="people"><span>☺</span><span><strong>Call family</strong><small>Important people</small></span></button>
+              <button class="quick-action" type="button" data-route-action="games"><span>◆</span><span><strong>Memory games</strong><small>Brain training</small></span></button>
+              <button class="quick-action" type="button" data-route-action="recognition"><span>◉</span><span><strong>Recognize a person</strong><small>Camera matching</small></span></button>
+              <button class="quick-action" type="button" data-route-action="ai"><span>✦</span><span><strong>Ask MemoCare AI</strong><small>Simple help</small></span></button>
+            </div>
+          </article>
+
+          <!-- ── Upcoming appointments & reminders ── -->
+          <article class="card span-7">
+            <div class="card-header">
+              <div><h3>Upcoming events</h3><p class="card-subtitle">Appointments and reminders.</p></div>
+              <a href="#today">Manage</a>
+            </div>
+            <div class="data-list">
+              ${upcomingItems.map((item) => {
+    const timeLabel = [item.date, item.time].filter(Boolean).join(" · ");
+    const isToday = item.date === today;
+    return `<div class="data-row"><div><strong>${escapeHtml(item.title || item.text || "Event")}</strong><p>${escapeHtml(timeLabel)}${isToday ? ' <span class="status-pill status-warning" style="font-size:0.7rem;padding:0.1rem 0.4rem">Today</span>' : ""}</p></div></div>`;
+  }).join("") || '<div class="empty-state"><p>No upcoming appointments or reminders.</p></div>'}
+            </div>
+          </article>
+
+          <!-- ── Family quick calls ── -->
+          <article class="card span-5">
+            <div class="card-header"><div><h3>Family quick calls</h3></div><a href="#people">Manage</a></div>
+            <div class="data-list">
+              ${people.map((person) => `<div class="data-row"><div><strong>${escapeHtml(person.name)}</strong><p>${escapeHtml(person.relationship)}</p></div>${person.phone ? `<a class="button button-primary button-small" href="tel:${escapeHtml(person.phone)}">Call</a>` : ""}</div>`).join("") || '<div class="empty-state"><p>Add an important person for quick access.</p></div>'}
+            </div>
+          </article>
+        </div>
+        ${trustSectionMarkup()}
+      </section>
+    `;
+  }
+
+  // ── Caregiver dashboard ───────────────────────────────────────────────────
   return `
     <section class="page-section">
-
-      <!-- ── Hero card (same structure for both roles) ── -->
       <article class="card hero-card">
         <div class="hero-badge-row">
           <span class="${heroBadgeClass}">${panelLabel}</span>
           <span class="hero-date-chip">${formatDate(now, locale, { weekday: "long", day: "numeric", month: "long", year: "numeric" })}</span>
         </div>
         <h2>${escapeHtml(greeting)}${activeName ? `, ${escapeHtml(activeName)}` : ""}.</h2>
-        <p>${t("home.subtitle")} Take your time—MemoCare is here to guide you, one step at a time.</p>
+        <p>${t("home.subtitle")} Monitor adherence, voice prompts, check-ins, and safety support.</p>
         <div class="hero-actions">
-          <button class="button button-primary" type="button" data-action="voice-help">${t("home.voice")}</button>
-          ${!isCaregiver ? '<button class="button button-secondary" type="button" data-action="check-in">I\'m okay</button>' : ''}
-          ${store.data.profile.role === "patient" ? '<button class="button button-secondary" type="button" data-action="test-alarm" title="Test your reminder sound">🔔 Test Alarm</button>' : ''}
-          ${isCaregiver ? '<button class="button button-secondary" type="button" data-route-action="caregiver">Caregiver dashboard</button>' : ''}
+          <button class="button button-primary" type="button" data-route-action="caregiver">Caregiver dashboard</button>
+          <button class="button button-secondary" type="button" data-action="voice-help">${t("home.voice")}</button>
           <button class="button button-danger" type="button" data-action="open-emergency">${t("home.emergency")}</button>
         </div>
       </article>
 
-      <!-- ── 4-stat summary bar (same for both roles) ── -->
       <div class="summary-row summary-row-5">
         <div class="summary-item">
           <strong id="live-clock">${new Intl.DateTimeFormat(locale, { hour: "numeric", minute: "2-digit" }).format(now)}</strong>
@@ -259,7 +408,6 @@ function homePage() {
         ${softSignalsMarkup()}
         ${escalationRulesCardMarkup()}
 
-        <!-- ── Familiar Voice & Patient Next Action summary ── -->
         <article class="card span-12 familiar-voice-overview">
           <div class="card-header">
             <div>
@@ -282,87 +430,29 @@ function homePage() {
           </div>
         </article>
 
-        <!-- ── Today's routine preview ── -->
-        <article class="card span-12">
-          <div class="card-header">
-            <div>
-              <h3>Today's routine</h3>
-              <p class="card-subtitle">${totalRoutines === 0 ? "No routines set up yet." : `${todayRoutinesDone} of ${totalRoutines} complete · tap a step to mark done`}</p>
-            </div>
-            <a href="#today">View full plan →</a>
-          </div>
-          ${routines.length ? `
-          <div class="dashboard-routine-row">
-            ${routines.map(routine => `
-              <div class="dashboard-routine-card ${routine.completedAt ? "routine-completed" : ""}">
-                <div class="dashboard-routine-header">
-                  <span class="dashboard-routine-time">${escapeHtml(routine.time || "Any time")}</span>
-                  <strong class="dashboard-routine-name">${escapeHtml(routine.name)}</strong>
-                  ${routine.completedAt ? '<span class="status-pill status-safe" style="font-size:0.72rem">✓ Done</span>' : '<span class="status-pill status-info" style="font-size:0.72rem">Pending</span>'}
-                </div>
-                ${_routineStepsPreview(routine)}
-                ${!routine.completedAt ? `<button class="button button-success button-small" style="margin-top:0.6rem;width:100%" type="button" data-routine-done-id="${escapeHtml(routine.id)}">Mark complete</button>` : ""}
-              </div>
-            `).join("")}
-            ${store.data.routines.length > 3 ? `<div class="dashboard-routine-card dashboard-routine-more"><a href="#today" class="button button-ghost button-block">+${store.data.routines.length - 3} more routines</a></div>` : ""}
-          </div>` : `<div class="empty-state"><p>${isCaregiver ? "Add daily routines for the patient (e.g. morning walk, medication check)." : "No routines scheduled. Ask your caregiver to set them up."}</p></div>`}
-        </article>
-
-        <!-- ── Today's medication ── -->
         <article class="card span-7">
           <div class="card-header">
-            <div>
-              <h3>Today's medication</h3>
-              <p class="card-subtitle">${nextDose ? `Next: ${escapeHtml(nextDose.name)}${nextDose.time ? ` at ${formatTime(nextDose.time, locale)}` : ""}` : "No dose pending confirmation."}</p>
-            </div>
-            <a href="#medications">View all</a>
+            <div><h3>Recent patient activity</h3><p class="card-subtitle">Latest dose logs and check-ins.</p></div>
+            <a href="#caregiver">Full summary →</a>
           </div>
-          ${todayMedicationTimeline()}
+          <div class="data-list">
+            ${store.data.doseHistory.slice(-5).reverse().map((item) => `<div class="data-row"><div><strong>${escapeHtml(item.medicationName)}</strong><p>${escapeHtml(item.status)} · ${formatDate(item.timestamp, locale, { dateStyle: "medium", timeStyle: "short" })}</p></div></div>`).join("") || '<div class="empty-state"><p>No patient dose activity logged yet.</p></div>'}
+          </div>
         </article>
 
-        <!-- ── Quick navigation (role-sensitive) ── -->
         <article class="card span-5">
-          <div class="card-header"><div><h3>${t("home.question")}</h3><p class="card-subtitle">Clear shortcuts.</p></div></div>
+          <div class="card-header"><div><h3>Caregiver tools</h3><p class="card-subtitle">Manage care plan &amp; preferences.</p></div></div>
           <div class="quick-grid">
-            <button class="quick-action" type="button" data-route-action="medications"><span>✚</span><span><strong>${t("nav.medications")}</strong><small>Medication schedule</small></span></button>
+            <button class="quick-action" type="button" data-route-action="medications"><span>✚</span><span><strong>${t("nav.medications")}</strong><small>Add or edit medicines</small></span></button>
             <button class="quick-action" type="button" data-route-action="today"><span>◷</span><span><strong>Today's plan</strong><small>Routines &amp; appointments</small></span></button>
-            <button class="quick-action" type="button" data-route-action="places"><span>⌖</span><span><strong>Find home</strong><small>Safe places &amp; directions</small></span></button>
-            <button class="quick-action" type="button" data-route-action="people"><span>☺</span><span><strong>Call family</strong><small>Important people</small></span></button>
-            ${!isCaregiver ? `
-              <button class="quick-action" type="button" data-route-action="games"><span>◆</span><span><strong>Memory games</strong><small>Brain training</small></span></button>
-              <button class="quick-action" type="button" data-route-action="recognition"><span>◉</span><span><strong>Recognize a person</strong><small>Camera matching</small></span></button>
-              <button class="quick-action" type="button" data-route-action="ai"><span>✦</span><span><strong>Ask MemoCare AI</strong><small>Simple help</small></span></button>
-            ` : `
-              <button class="quick-action" type="button" data-route-action="caregiver"><span>♢</span><span><strong>Caregiver dashboard</strong><small>Adherence &amp; alerts</small></span></button>
-              <button class="quick-action" type="button" data-route-action="settings"><span>⚙</span><span><strong>Settings</strong><small>Profile &amp; preferences</small></span></button>
-            `}
+            <button class="quick-action" type="button" data-route-action="people"><span>☺</span><span><strong>Important people</strong><small>Contacts &amp; emergency</small></span></button>
+            <button class="quick-action" type="button" data-route-action="places"><span>⌖</span><span><strong>Safe places</strong><small>Safety zones &amp; home</small></span></button>
+            <button class="quick-action" type="button" data-route-action="caregiver"><span>♢</span><span><strong>Caregiver dashboard</strong><small>Sync, voice &amp; alerts</small></span></button>
+            <button class="quick-action" type="button" data-route-action="settings"><span>⚙</span><span><strong>Settings</strong><small>Profile &amp; preferences</small></span></button>
           </div>
         </article>
-
-        <!-- ── Upcoming appointments & reminders ── -->
-        <article class="card span-7">
-          <div class="card-header">
-            <div><h3>Upcoming events</h3><p class="card-subtitle">Appointments and reminders.</p></div>
-            <a href="#today">Manage</a>
-          </div>
-          <div class="data-list">
-            ${upcomingItems.map((item) => {
-    const timeLabel = [item.date, item.time].filter(Boolean).join(" · ");
-    const isToday = item.date === today;
-    return `<div class="data-row"><div><strong>${escapeHtml(item.title || item.text || "Event")}</strong><p>${escapeHtml(timeLabel)}${isToday ? ' <span class="status-pill status-warning" style="font-size:0.7rem;padding:0.1rem 0.4rem">Today</span>' : ""}</p></div></div>`;
-  }).join("") || '<div class="empty-state"><p>No upcoming appointments or reminders.</p></div>'}
-          </div>
-        </article>
-
-        <!-- ── Family quick calls ── -->
-        <article class="card span-5">
-          <div class="card-header"><div><h3>Family quick calls</h3></div><a href="#people">Manage</a></div>
-          <div class="data-list">
-            ${people.map((person) => `<div class="data-row"><div><strong>${escapeHtml(person.name)}</strong><p>${escapeHtml(person.relationship)}</p></div>${person.phone ? `<a class="button button-primary button-small" href="tel:${escapeHtml(person.phone)}">Call</a>` : ""}</div>`).join("") || '<div class="empty-state"><p>Add an important person for quick access.</p></div>'}
-          </div>
-        </article>
-
       </div>
+      ${trustSectionMarkup()}
     </section>
   `;
 }
@@ -438,6 +528,7 @@ function settingsPage() {
           </article>
         ` : ""}
       </div>
+      ${trustSectionMarkup()}
     </section>
   `;
 }
@@ -455,7 +546,10 @@ const pageFactories = {
   places: placesPage,
   emergency: emergencyPage,
   caregiver: caregiverPage,
-  settings: settingsPage
+  settings: settingsPage,
+  terms: termsPage,
+  privacy: privacyPage,
+  disclaimer: disclaimerPage
 };
 
 function renderRoute(route = currentRoute()) {
@@ -483,6 +577,32 @@ function renderRoute(route = currentRoute()) {
 
 function closeDialog() {
   if (appDialog.open) appDialog.close();
+}
+
+function openMoreHelpMenu() {
+  const moreIds = ["today", "games", "memories", "people", "places", "ai", "recognition", "settings"];
+  const availableRoutes = moreIds
+    .filter((id) => isRouteAllowedForRole(id))
+    .map((id) => routes.find((route) => route.id === id))
+    .filter(Boolean);
+  openContent({
+    eyebrow: "More help",
+    title: "Additional tools & settings",
+    body: `
+      <div class="mobile-feature-menu">${availableRoutes.map((route) => `
+        <button class="quick-action mobile-feature-link" type="button" data-mobile-route="${route.id}">
+          <span aria-hidden="true">${route.icon}</span>
+          <span><strong>${escapeHtml(t(route.titleKey))}</strong><small>Open ${escapeHtml(t(route.titleKey))}</small></span>
+        </button>
+      `).join("")}</div>
+      <p class="legal-inline-links" style="margin-top:1rem">
+        <a href="#terms" data-mobile-route="terms">Terms of Use</a> ·
+        <a href="#privacy" data-mobile-route="privacy">Privacy Policy</a> ·
+        <a href="#disclaimer" data-mobile-route="disclaimer">Medical &amp; Emergency Disclaimer</a>
+      </p>
+    `,
+    actions: [{ label: "Close", onClick: closeDialog }]
+  });
 }
 
 function openMobileMenu() {
@@ -530,7 +650,7 @@ function openForm({ eyebrow = "", title, body, submitLabel = "Save", onSubmit, o
             await onSubmit(dialogForm);
             closeDialog();
           } catch (error) {
-            toast(error.message || "Could not save this information.", { type: "error", duration: 7000 });
+            toast(error.message || "We could not save this right now. Check your connection and try again.", { type: "error", duration: 7000 });
           }
         }
       }
@@ -566,10 +686,14 @@ async function handleSettingsAction(target) {
     const isCaregiver = store.data.profile.role === "caregiver";
     const language = $("#settings-language").value;
     const newName = $("#settings-name").value.trim().slice(0, 120);
-    const newRole = isCaregiver ? ($("#settings-role")?.value === "patient" ? "patient" : "caregiver") : store.data.profile.role;
+    const previousRole = store.data.profile.role;
+    const newRole = isCaregiver ? ($("#settings-role")?.value === "patient" ? "patient" : "caregiver") : previousRole;
     store.update((data) => {
       data.profile.name = newName;
       data.profile.role = newRole;
+      if (newRole !== previousRole) {
+        data.settings.simplified = newRole === "patient";
+      }
       if (newRole === "caregiver") {
         data.profile.caregiverName = newName;
       } else {
@@ -698,6 +822,11 @@ async function handleGlobalClick(event) {
   if (mobileRoute) {
     closeDialog();
     navigate(mobileRoute);
+    return;
+  }
+  if (target.closest('[data-action="open-more-help"]')) {
+    event.preventDefault();
+    openMoreHelpMenu();
     return;
   }
   if (target.closest('[data-action="open-mobile-menu"]') || target.closest('[data-route-link="more"]')) {
@@ -862,15 +991,16 @@ function setupErrorHandling() {
   });
   addEventListener("unhandledrejection", (event) => {
     console.error("MemoCare rejected operation:", event.reason);
-    toast("That action could not finish. Please try again.", { type: "error", duration: 7000 });
+    toast("We could not save this right now. Check your connection and try again.", { type: "error", duration: 7000 });
   });
-  store.addEventListener("error", () => toast("This browser could not save the change. Storage may be full.", { type: "error", duration: 8000 }));
+  store.addEventListener("error", () => toast("We could not save this right now. Check your connection and try again.", { type: "error", duration: 8000 }));
 }
 
 async function registerServiceWorker() {
   if (!("serviceWorker" in navigator) || location.protocol === "file:") return;
   try {
-    await navigator.serviceWorker.register("./sw.js", { scope: "./" });
+    const reg = await navigator.serviceWorker.register("./sw.js", { scope: "./" });
+    reg.update().catch(() => {});
   } catch (error) {
     console.warn("MemoCare service worker registration:", error);
   }

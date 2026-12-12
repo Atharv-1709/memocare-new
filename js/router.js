@@ -10,7 +10,10 @@ export const routes = [
   { id: "places", icon: "⌖", titleKey: "nav.places" },
   { id: "emergency", icon: "!", titleKey: "nav.emergency" },
   { id: "caregiver", icon: "♢", titleKey: "nav.caregiver" },
-  { id: "settings", icon: "⚙", titleKey: "nav.settings" }
+  { id: "settings", icon: "⚙", titleKey: "nav.settings" },
+  { id: "terms", icon: "§", titleKey: "nav.terms", hiddenInNav: true },
+  { id: "privacy", icon: "§", titleKey: "nav.privacy", hiddenInNav: true },
+  { id: "disclaimer", icon: "!", titleKey: "nav.disclaimer", hiddenInNav: true }
 ];
 
 let _routerCallback = null;

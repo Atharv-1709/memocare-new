@@ -1,8 +1,10 @@
-const CACHE_VERSION = "memocare-shell-v18";
+const CACHE_VERSION = "memocare-shell-v20";
 const APP_SHELL = [
   "./",
   "./index.html",
   "./privacy.html",
+  "./terms.html",
+  "./disclaimer.html",
   "./family.html",
   "./manifest.webmanifest",
   "./icons/icon-192.png",
@@ -27,6 +29,7 @@ const APP_SHELL = [
   "./js/escalation.js",
   "./js/familiar-voice.js",
   "./js/i18n.js",
+  "./js/legal.js",
   "./js/games.js",
   "./js/maps.js",
   "./js/medications.js",

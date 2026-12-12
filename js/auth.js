@@ -82,6 +82,8 @@ class AuthService extends EventTarget {
       }
       data.profile.language = ["en", "hi", "ur"].includes(profile.language) ? profile.language : "en";
       data.profile.authMode = "guest";
+      data.profile.consentAcceptedAt = profile.consentAcceptedAt || new Date().toISOString();
+      data.settings.simplified = role === "patient";
     });
     this.emit();
   }
@@ -105,6 +107,8 @@ class AuthService extends EventTarget {
       data.profile.language = language;
       data.profile.id = credential.user.uid;
       data.profile.authMode = "firebase";
+      data.profile.consentAcceptedAt = new Date().toISOString();
+      data.settings.simplified = role === "patient";
     });
     return credential.user;
   }
@@ -148,6 +152,7 @@ class AuthService extends EventTarget {
       data.profile.role = "patient";
       data.profile.linkedRoomId = "";
       data.profile.authMode = "guest";
+      data.settings.simplified = true;
     });
     this.emit();
   }
@@ -179,8 +184,10 @@ function profileFields(role = store.data.profile.role) {
           ${languageOptions().map((item) => `<option value="${item.value}" ${store.data.profile.language === item.value ? "selected" : ""}>${item.label}</option>`).join("")}
         </select>
       </div>
-      <div class="field"><label for="guest-emergency-name">Emergency contact name</label><input id="guest-emergency-name" maxlength="120" value="${escapeHtml(emergency?.name || "")}"></div>
-      <div class="field"><label for="guest-emergency-phone">Emergency contact phone</label><input id="guest-emergency-phone" type="tel" autocomplete="tel" value="${escapeHtml(emergency?.phone || "")}"></div>
+      ${role === "patient" ? `
+        <div class="field"><label for="guest-emergency-name">Emergency contact name</label><input id="guest-emergency-name" maxlength="120" value="${escapeHtml(emergency?.name || "")}"></div>
+        <div class="field"><label for="guest-emergency-phone">Emergency contact phone</label><input id="guest-emergency-phone" type="tel" autocomplete="tel" value="${escapeHtml(emergency?.phone || "")}"></div>
+      ` : ""}
       <label class="setting-row field-full"><span><strong>${t("a11y.contrast")}</strong></span><input id="guest-contrast" type="checkbox" role="switch" ${store.data.settings.highContrast ? "checked" : ""}></label>
       <label class="setting-row field-full"><span><strong>${t("a11y.buttons")}</strong></span><input id="guest-large-buttons" type="checkbox" role="switch" ${store.data.settings.largeButtons ? "checked" : ""}></label>
       <label class="setting-row field-full"><span><strong>${t("a11y.motion")}</strong></span><input id="guest-reduced-motion" type="checkbox" role="switch" ${store.data.settings.reducedMotion ? "checked" : ""}></label>
@@ -188,7 +195,31 @@ function profileFields(role = store.data.profile.role) {
   `;
 }
 
+function onboardingConsentBox(role = "patient") {
+  const message = role === "caregiver"
+    ? "Only add patient information if you have permission or legal authority to support that person. Do not use MemoCare as a replacement for medical care, emergency response or direct supervision when needed."
+    : "MemoCare helps you remember care information, routines, medicines, people, places and safety actions. It is not a doctor or emergency service. You can ask for help from your caregiver or family.";
+  return `
+    <div class="consent-box">
+      <p>${message}</p>
+      <label class="consent-check-row">
+        <input id="auth-consent-checkbox" type="checkbox">
+        <span><strong>I understand and agree</strong></span>
+      </label>
+      <p class="legal-inline-links">
+        <a href="./terms.html" target="_blank" rel="noopener">Terms of Use</a> ·
+        <a href="./privacy.html" target="_blank" rel="noopener">Privacy Policy</a> ·
+        <a href="./disclaimer.html" target="_blank" rel="noopener">Medical &amp; Emergency Disclaimer</a>
+      </p>
+    </div>
+  `;
+}
+
 function saveOnboardingExtras() {
+  const consentBox = document.getElementById("auth-consent-checkbox");
+  if (consentBox && !consentBox.checked) {
+    throw new Error("Please tick 'I understand and agree' before continuing.");
+  }
   const name = document.getElementById("guest-emergency-name")?.value.trim() || "";
   const phone = document.getElementById("guest-emergency-phone")?.value.trim() || "";
   if (!isValidPhone(phone)) throw new Error("Enter a valid emergency contact phone number.");
@@ -216,10 +247,10 @@ export function renderAuth(mode = "start") {
     return `
       <div class="settings-stack">
         <div class="banner">
-          <strong>${configured ? "Secure cloud sign-in is ready." : "Guest mode is ready now."}</strong>
+          <strong>Are you using MemoCare as a patient or caregiver?</strong>
           <p>${configured
-            ? "Sign in to preserve a session and sync through your configured provider."
-            : "Cloud sign-in needs a Firebase project. MemoCare will not store a password on this device."}</p>
+            ? "Sign in or continue as guest. Care, remembered."
+            : "Guest mode is ready now. MemoCare will not store a password on this device."}</p>
         </div>
         <div class="role-panel-grid" aria-label="Choose account type">
           <button class="role-panel role-panel-patient" type="button" data-auth-view="patient">
@@ -231,6 +262,11 @@ export function renderAuth(mode = "start") {
             <span><strong>Caregiver panel</strong><small>Check-ins, alerts, adherence and linked-patient support</small></span>
           </button>
         </div>
+        <p class="legal-inline-links">
+          <a href="./terms.html" target="_blank" rel="noopener">Terms of Use</a> ·
+          <a href="./privacy.html" target="_blank" rel="noopener">Privacy Policy</a> ·
+          <a href="./disclaimer.html" target="_blank" rel="noopener">Medical &amp; Emergency Disclaimer</a>
+        </p>
       </div>
     `;
   }
@@ -240,6 +276,7 @@ export function renderAuth(mode = "start") {
       <div class="settings-stack">
         <div class="banner"><strong>${role === "patient" ? "Patient access" : "Caregiver access"}</strong><p>${role === "patient" ? "A calmer, simplified panel for daily assistance." : "A separate dashboard for authorized family and caregivers."}</p></div>
         ${profileFields(role)}
+        ${onboardingConsentBox(role)}
         <button class="button button-primary button-block" type="button" data-auth-action="guest">Continue as ${role === "patient" ? "patient" : "caregiver"} guest</button>
         <button class="button button-secondary button-block" type="button" data-auth-view="${role}-login" ${configured ? "" : "disabled"}>${t("auth.email")} ${t("auth.signIn")}</button>
         <button class="button button-secondary button-block" type="button" data-auth-action="google" ${configured ? "" : "disabled"}>${t("auth.google")}</button>
@@ -256,7 +293,7 @@ export function renderAuth(mode = "start") {
     return `
       <div class="settings-stack">
         <div class="status-pill status-info">${role === "patient" ? "Patient" : "Caregiver"} account</div>
-        ${signup ? profileFields(role) : `<input id="guest-role" type="hidden" value="${role}">`}
+        ${signup ? `${profileFields(role)}${onboardingConsentBox(role)}` : `<input id="guest-role" type="hidden" value="${role}">`}
         <div class="field">
           <label for="auth-email">${t("auth.email")}</label>
           <input id="auth-email" type="email" autocomplete="email" required>

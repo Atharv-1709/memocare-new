@@ -15,7 +15,8 @@ const defaultData = () => ({
     linkedRoomId: "",
     emergencyContactId: "",
     caregiverMessage: "",
-    authMode: "guest"
+    authMode: "guest",
+    consentAcceptedAt: ""
 
   },
   settings: {
@@ -24,7 +25,7 @@ const defaultData = () => ({
     highContrast: false,
     reducedMotion: false,
     largeButtons: false,
-    simplified: false,
+    simplified: true,
     alarmsEnabled: false,
     continuousLocation: false,
     safetyRadiusMeters: 500,
@@ -344,7 +345,8 @@ export function validateData(input) {
     linkedRoomId: string(profile.linkedRoomId, "", 100),
     emergencyContactId: string(profile.emergencyContactId, "", 100),
     caregiverMessage: string(profile.caregiverMessage, "", 500),
-    authMode: ["guest", "firebase"].includes(profile.authMode) ? profile.authMode : "guest"
+    authMode: ["guest", "firebase"].includes(profile.authMode) ? profile.authMode : "guest",
+    consentAcceptedAt: string(profile.consentAcceptedAt, "", 40)
   };
 
   const settings = isObject(input.settings) ? input.settings : {};
@@ -355,7 +357,7 @@ export function validateData(input) {
     highContrast: boolean(settings.highContrast),
     reducedMotion: boolean(settings.reducedMotion),
     largeButtons: boolean(settings.largeButtons),
-    simplified: boolean(settings.simplified),
+    simplified: boolean(settings.simplified, data.profile.role !== "caregiver"),
     alarmsEnabled: boolean(settings.alarmsEnabled),
     continuousLocation: boolean(settings.continuousLocation),
     safetyRadiusMeters: number(settings.safetyRadiusMeters, 500, 50, 10000),
