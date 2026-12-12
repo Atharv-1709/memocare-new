@@ -4,7 +4,7 @@ export function termsPage() {
       <div class="page-intro">
         <div>
           <p class="eyebrow">India beta · Legal</p>
-          <h2>Terms of Use</h2>
+          <h2>Terms &amp; Conditions (Terms of Use)</h2>
           <p>Beta draft: These legal pages are drafts for a student/non-commercial India beta and should be reviewed by a qualified lawyer before public launch.</p>
         </div>
         <div class="page-actions">
@@ -59,8 +59,8 @@ export function termsPage() {
         <h3>15. Governing law: India</h3>
         <p>These Terms of Use are governed by the laws of India.</p>
 
-        <h3>16. Contact</h3>
-        <p>For questions, support, or data deletion requests, visit <a href="#settings" data-route-link="settings">Settings / Support</a> or contact the MemoCare beta team via your project coordinator or repository support channel.</p>
+        <h3>16. Business / Operator Details &amp; Contact</h3>
+        <p><strong>Operator:</strong> [INSERT STUDENT TEAM OR LEGAL NAME] · <strong>Location:</strong> [INSERT CITY, STATE, INDIA] · <strong>Support Email:</strong> [INSERT SUPPORT EMAIL]. For support or data deletion requests, visit <a href="#settings" data-route-link="settings">Settings / Support</a> or review our <a href="#cookies" data-route-link="cookies">Cookie Policy</a> and <a href="#refund" data-route-link="refund">Refund Policy</a>.</p>
       </article>
     </section>
   `;
@@ -139,8 +139,8 @@ export function privacyPage() {
         <h3>19. India-only beta</h3>
         <p>This beta is designed and operated for users in India only.</p>
 
-        <h3>20. Contact</h3>
-        <p>To ask privacy questions or request account/room deletion, open <a href="#settings" data-route-link="settings">Settings / Support</a> or reach out to the MemoCare student beta team.</p>
+        <h3>20. Operator, DPDPA Grievance Contact &amp; Rights</h3>
+        <p><strong>Data Fiduciary / Beta Operator:</strong> [INSERT STUDENT TEAM OR LEGAL NAME], [INSERT CITY, STATE, INDIA]. <strong>Grievance &amp; Privacy Contact (DPDPA 2023):</strong> [INSERT GRIEVANCE OFFICER NAME &amp; EMAIL]. To ask privacy questions, withdraw consent, or request account/room deletion, open <a href="#settings" data-route-link="settings">Settings / Support</a>.</p>
       </article>
     </section>
   `;
@@ -189,8 +189,75 @@ export function disclaimerPage() {
         <h3>9. User responsibility</h3>
         <p>Patients (with caregiver support where needed) and caregivers remain responsible for verifying dosages against medicine labels and maintaining direct human supervision when required.</p>
 
-        <h3>10. Contact</h3>
-        <p>For questions about these safety limits, visit <a href="#settings" data-route-link="settings">Settings / Support</a> or review our <a href="#terms" data-route-link="terms">Terms of Use</a> and <a href="#privacy" data-route-link="privacy">Privacy Policy</a>.</p>
+        <h3>10. Operator &amp; Contact</h3>
+        <p><strong>Operator:</strong> [INSERT STUDENT TEAM OR LEGAL NAME], [INSERT CITY, STATE, INDIA] · <strong>Support Email:</strong> [INSERT SUPPORT EMAIL]. For questions about these safety limits, visit <a href="#settings" data-route-link="settings">Settings / Support</a> or review our <a href="#terms" data-route-link="terms">Terms &amp; Conditions</a>, <a href="#privacy" data-route-link="privacy">Privacy Policy</a>, <a href="#cookies" data-route-link="cookies">Cookie Policy</a>, and <a href="#refund" data-route-link="refund">Refund Policy</a>.</p>
+      </article>
+    </section>
+  `;
+}
+
+export function cookiesPage() {
+  return `
+    <section class="page-section legal-page">
+      <div class="page-intro">
+        <div>
+          <p class="eyebrow">India beta · Cookies &amp; Storage</p>
+          <h2>Cookie Policy</h2>
+          <p>Beta draft: Drafted for a student/non-commercial India beta and should be reviewed by a qualified lawyer before public launch.</p>
+        </div>
+        <div class="page-actions">
+          <button class="button button-secondary" type="button" data-route-action="home">Back to Home</button>
+        </div>
+      </div>
+      <article class="card legal-card">
+        <p class="legal-highlight"><strong>No analytics or advertising cookies:</strong> MemoCare sets zero first-party HTTP cookies, ad trackers, or behavioural analytics scripts.</p>
+
+        <h3>1. What storage MemoCare uses</h3>
+        <p>To work offline and remember your schedule without logging everything to a server, MemoCare uses essential browser storage: <code>localStorage</code> for care routines, medicines, and accessibility preferences; <code>sessionStorage</code> for temporary reminder alarm state; and Service Worker Cache Storage for offline app files.</p>
+
+        <h3>2. Optional third-party tools</h3>
+        <p>Only when you actively open or enable them, Firebase (sign-in/room sync), OpenStreetMap/Leaflet (Safe Places map), and Puter.js (MemoCare AI) connect externally and may use strictly necessary technical storage under their own policies.</p>
+
+        <h3>3. Do you need cookie consent?</h3>
+        <p>Because MemoCare does not set non-essential analytics, marketing, or cross-site tracking cookies, a tracking-cookie consent banner is not currently required. If any analytics or non-essential cookies are added later, prior opt-in consent will be shown first.</p>
+
+        <h3>4. How to clear browser storage</h3>
+        <p>You can export or permanently erase all on-device data at any time in <a href="#settings" data-route-link="settings">Settings → Delete all on-device data</a> or in your browser’s site storage settings.</p>
+
+        <h3>5. Contact</h3>
+        <p><strong>Operator:</strong> [INSERT STUDENT TEAM OR LEGAL NAME], [INSERT CITY, STATE, INDIA] · <strong>Support Email:</strong> [INSERT SUPPORT EMAIL].</p>
+      </article>
+    </section>
+  `;
+}
+
+export function refundPage() {
+  return `
+    <section class="page-section legal-page">
+      <div class="page-intro">
+        <div>
+          <p class="eyebrow">India beta · Payments &amp; Refunds</p>
+          <h2>Refund Policy</h2>
+          <p>Beta draft: Drafted for a student/non-commercial India beta and should be reviewed by a qualified lawyer before public launch.</p>
+        </div>
+        <div class="page-actions">
+          <button class="button button-secondary" type="button" data-route-action="home">Back to Home</button>
+        </div>
+      </div>
+      <article class="card legal-card">
+        <p class="legal-highlight"><strong>Free student/non-commercial beta:</strong> MemoCare does not charge fees, accept payments, or sell subscriptions.</p>
+
+        <h3>1. No payments processed by MemoCare</h3>
+        <p>Because MemoCare is currently free to use during the India beta, there are no paid charges or subscriptions to refund. Never enter credit card, debit card, UPI, or bank account details in MemoCare.</p>
+
+        <h3>2. Optional third-party services</h3>
+        <p>The optional MemoCare AI feature uses Puter.js under Puter’s own user-pays sign-in model, separate from MemoCare. Any charges incurred directly with external providers or telecom data plans are outside MemoCare’s billing.</p>
+
+        <h3>3. Future commercial changes</h3>
+        <p>If paid plans are ever introduced later in India, full pricing, cancellation steps, tax disclosures, and refund rules under the Indian Consumer Protection Act will be published before any charge is enabled.</p>
+
+        <h3>4. Operator &amp; Contact</h3>
+        <p><strong>Operator:</strong> [INSERT STUDENT TEAM OR LEGAL NAME], [INSERT CITY, STATE, INDIA] · <strong>Support Email:</strong> [INSERT SUPPORT EMAIL].</p>
       </article>
     </section>
   `;

@@ -778,6 +778,9 @@ function bindRecorderEvents(dialog) {
 
   const cleanupStream = () => {
     clearInterval(timer);
+    if (mediaRecorder && mediaRecorder.state === "recording") {
+      try { mediaRecorder.stop(); } catch { /* ignore */ }
+    }
     mediaStream?.getTracks().forEach((t) => t.stop());
     mediaStream = null;
   };
@@ -798,7 +801,10 @@ function bindRecorderEvents(dialog) {
       mediaRecorder = options ? new MediaRecorder(mediaStream, options) : new MediaRecorder(mediaStream);
       mediaRecorder.ondataavailable = (e) => { if (e.data.size > 0) chunks.push(e.data); };
       mediaRecorder.onstop = () => {
-        cleanupStream();
+        clearInterval(timer);
+        mediaStream?.getTracks().forEach((t) => t.stop());
+        mediaStream = null;
+        if (!dialog.open) return;
         const blob = new Blob(chunks, { type: mediaRecorder.mimeType || "audio/webm" });
         if (blob.size > 750_000) {
           if (statusEl) statusEl.textContent = "Clip is too large. Please keep it under 20 seconds.";

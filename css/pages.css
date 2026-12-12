@@ -60,9 +60,9 @@
   text-transform: uppercase;
   border: 1px solid transparent;
 }
-.hero-badge-patient { background: color-mix(in srgb, var(--primary) 12%, transparent); color: var(--primary-strong); border-color: color-mix(in srgb, var(--primary) 25%, transparent); }
-.hero-badge-caregiver { background: color-mix(in srgb, var(--teal) 12%, transparent); color: var(--teal); border-color: color-mix(in srgb, var(--teal) 25%, transparent); }
-.hero-date-chip { color: var(--text-muted); font-size: 0.82rem; font-weight: 600; }
+.hero-badge-patient { background: rgba(255, 248, 242, 0.18); color: #FFF8F2; border-color: rgba(255, 248, 242, 0.36); }
+.hero-badge-caregiver { background: rgba(154, 230, 180, 0.18); color: #FFF8F2; border-color: rgba(154, 230, 180, 0.42); }
+.hero-date-chip { color: #FFF8F2; opacity: 0.92; font-size: 0.82rem; font-weight: 600; }
 
 /* ── Summary row ─────────────────────────────────────────────────────────── */
 .summary-row { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.75rem; }

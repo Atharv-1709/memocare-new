@@ -19,11 +19,23 @@ export function escapeHtml(value = "") {
 
 export function safeUrl(value = "") {
   try {
-    const url = new URL(value, location.origin);
+    const baseOrigin = typeof location !== "undefined" && location?.origin ? location.origin : "https://memocare.local";
+    const url = new URL(value, baseOrigin);
     return ["http:", "https:", "tel:"].includes(url.protocol) ? url.href : "";
   } catch {
     return "";
   }
+}
+
+export function safeMediaUrl(value = "") {
+  const raw = String(value || "").trim();
+  if (!raw) return "";
+  if (/^data:image\/(jpeg|jpg|png|webp|gif)(?:;[a-z0-9.=_-]+)*;base64,[a-z0-9+/=\s]+$/i.test(raw)) return raw;
+  if (/^data:audio\/[a-z0-9.+-]+(?:;[a-z0-9.=_-]+)*;base64,[a-z0-9+/=\s]+$/i.test(raw)) return raw;
+  if (/^(https?:\/\/|\.\/|assets\/|img\/)/i.test(raw)) {
+    return safeUrl(raw);
+  }
+  return "";
 }
 
 export function formatDate(value, locale = "en-IN", options = {}) {

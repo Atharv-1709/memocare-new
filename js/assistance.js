@@ -61,13 +61,18 @@ export function personForm(person = {}) {
         <input type="hidden" id="existing-photo-data" name="existingPhoto" value="${existingPhoto}">
       </div>
 
-      <div class="field field-full"><label for="person-voice-note">Voice note (optional)</label><input id="person-voice-note" name="voiceFile" type="file" accept="audio/*" capture><input type="hidden" name="existingVoiceNote" value="${value("voiceNote")}"><small>Record with your device’s recorder or choose an audio file.</small></div>
+      <div class="field field-full"><label for="person-voice-note">Voice note (optional)</label><input id="person-voice-note" name="voiceFile" type="file" accept="audio/*" capture><input type="hidden" name="existingVoiceNote" value="${value("voiceNote")}"><small>Record with your device’s recorder or choose an audio file. Only add people’s photos, numbers, and voice notes with their permission.</small></div>
     </div>
     <input type="hidden" name="id" value="${value("id")}">
   `;
 }
 
 export function bindPersonFormEvents(dialogElement) {
+  dialogElement._personFormAbort?.abort();
+  const controller = new AbortController();
+  dialogElement._personFormAbort = controller;
+  const { signal } = controller;
+
   const fileInput = dialogElement.querySelector("#person-photo");
   const capturedInput = dialogElement.querySelector("#captured-photo-data");
   const previewBox = dialogElement.querySelector("#photo-preview-box");
@@ -77,6 +82,19 @@ export function bindPersonFormEvents(dialogElement) {
   const cameraContainer = dialogElement.querySelector("#person-camera-container");
   const cameraVideo = dialogElement.querySelector("#person-camera-stream");
   let activeStream = null;
+
+  const stopCameraStream = () => {
+    if (activeStream) {
+      activeStream.getTracks().forEach((t) => t.stop());
+      activeStream = null;
+    }
+    if (cameraVideo) cameraVideo.srcObject = null;
+  };
+
+  dialogElement.addEventListener("close", () => {
+    stopCameraStream();
+    controller.abort();
+  }, { once: true, signal });
 
   async function processAndEvaluatePhoto(source) {
     try {
@@ -106,7 +124,7 @@ export function bindPersonFormEvents(dialogElement) {
     fileInput.addEventListener("change", async (e) => {
       const file = e.target.files?.[0];
       if (file) await processAndEvaluatePhoto(file);
-    });
+    }, { signal });
   }
 
   dialogElement.addEventListener("click", async (e) => {
@@ -120,6 +138,7 @@ export function bindPersonFormEvents(dialogElement) {
           toast("Camera access is not supported by your browser.", { type: "error" });
           return;
         }
+        stopCameraStream();
         activeStream = await navigator.mediaDevices.getUserMedia({
           video: { facingMode: "user", width: { ideal: 640 }, height: { ideal: 480 } },
           audio: false
@@ -132,10 +151,7 @@ export function bindPersonFormEvents(dialogElement) {
     }
 
     if (action === "stop") {
-      if (activeStream) {
-        activeStream.getTracks().forEach((t) => t.stop());
-        activeStream = null;
-      }
+      stopCameraStream();
       cameraContainer.style.display = "none";
     }
 
@@ -150,16 +166,13 @@ export function bindPersonFormEvents(dialogElement) {
       const ctx = canvas.getContext("2d");
       ctx.drawImage(cameraVideo, 0, 0);
 
-      if (activeStream) {
-        activeStream.getTracks().forEach((t) => t.stop());
-        activeStream = null;
-      }
+      stopCameraStream();
       cameraContainer.style.display = "none";
 
       await processAndEvaluatePhoto(canvas);
       toast("Photo captured and analyzed!");
     }
-  });
+  }, { signal });
 }
 
 
@@ -167,7 +180,7 @@ function personCard(person) {
   const isCaregiver = store.data.profile.role === "caregiver";
   return `
     <article class="card person-card">
-      <div class="person-avatar">${person.photo ? `<img src="${escapeHtml(person.photo)}" alt="">` : escapeHtml(initials(person.name))}</div>
+      <div class="person-avatar">${person.photo ? `<img src="${escapeHtml(person.photo)}" alt="Photo of ${escapeHtml(person.name)}">` : escapeHtml(initials(person.name))}</div>
       <h3>${escapeHtml(person.name)}</h3>
       <p>${escapeHtml(person.relationship || "Important person")}</p>
       ${person.identification ? `<p class="optional-detail">${escapeHtml(person.identification)}</p>` : ""}
@@ -211,7 +224,7 @@ export function memoryForm(memory = {}) {
       <div class="field"><label for="memory-place">Place tags</label><input id="memory-place" name="placeTags" value="${value("placeTags")}" placeholder="Home, Delhi"></div>
       <div class="field field-full"><label for="memory-text">Memory</label><textarea id="memory-text" name="text" required>${value("text")}</textarea>${voiceInputMarkup({ targetId: "memory-text", label: "Dictate this memory" })}</div>
       <div class="field field-full"><label for="memory-photo">Photo (optional)</label><input id="memory-photo" name="photoFile" type="file" accept="image/jpeg,image/png,image/webp"><input type="hidden" name="existingPhoto" value="${value("photo")}"></div>
-      <div class="field field-full"><label for="memory-voice-note">Voice note (optional)</label><input id="memory-voice-note" name="voiceFile" type="file" accept="audio/*" capture><input type="hidden" name="existingVoiceNote" value="${value("voiceNote")}"></div>
+      <div class="field field-full"><label for="memory-voice-note">Voice note (optional)</label><input id="memory-voice-note" name="voiceFile" type="file" accept="audio/*" capture><input type="hidden" name="existingVoiceNote" value="${value("voiceNote")}"><small>Saved locally on this device. Only upload photos or audio recordings you have consent to store.</small></div>
     </div>
     <input type="hidden" name="id" value="${value("id")}">
   `;
@@ -220,7 +233,7 @@ export function memoryForm(memory = {}) {
 function memoryCard(memory) {
   return `
     <article class="card">
-      ${memory.photo ? `<img src="${escapeHtml(memory.photo)}" alt="" style="width:100%;aspect-ratio:16/10;object-fit:cover;border-radius:14px">` : ""}
+      ${memory.photo ? `<img src="${escapeHtml(memory.photo)}" alt="Photo for memory: ${escapeHtml(memory.title)}" style="width:100%;aspect-ratio:16/10;object-fit:cover;border-radius:14px">` : ""}
       <p class="eyebrow">${escapeHtml(formatDate(memory.date, getLanguageMeta().locale, { dateStyle: "medium" }))} · ${escapeHtml(memory.mood)}</p>
       <h3>${escapeHtml(memory.title)}</h3>
       <p>${escapeHtml(memory.text)}</p>
@@ -300,7 +313,7 @@ function routineCard(routine) {
   const isCaregiver = store.data.profile.role === "caregiver";
   return `
     <article class="card">
-      ${routine.photo ? `<img src="${escapeHtml(routine.photo)}" alt="" style="width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:14px">` : ""}
+      ${routine.photo ? `<img src="${escapeHtml(routine.photo)}" alt="Photo for routine: ${escapeHtml(routine.name || routine.title || "Routine")}" style="width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:14px">` : ""}
       <p class="eyebrow">${escapeHtml(routine.time || "Any time")}</p>
       <h3>${escapeHtml(routine.name || routine.title || "Routine")}</h3>
       <p>${Array.isArray(routine.steps) ? routine.steps.length : 1} step(s)</p>
@@ -344,7 +357,7 @@ export function todayPage() {
             ${mealsToday.length ? mealsToday.slice().reverse().map((m) => `<div class="data-row"><div><strong>${escapeHtml(m.label)}</strong><p>${escapeHtml(m.time || "")}</p></div><span class="status-pill status-safe">Logged</span></div>`).join("") : '<div class="empty-state"><p>No meals or water logged yet today.</p></div>'}
           </div>
         </article>
-        <article class="card span-12"><div class="card-header"><div><h3>Today’s plan</h3><p class="card-subtitle">Guided routines with large steps.</p></div><a href="./routine.html">Classic routines</a></div><div class="routine-grid">${routines.length ? routines.map(routineCard).join("") : `<div class="empty-state"><p>${isPatient ? "No routines are scheduled for today." : "Add a routine such as taking medicine or locking the door."}</p></div>`}</div></article>
+        <article class="card span-12"><div class="card-header"><div><h3>Today’s plan</h3><p class="card-subtitle">Guided routines with large steps.</p></div></div><div class="routine-grid">${routines.length ? routines.map(routineCard).join("") : `<div class="empty-state"><p>${isPatient ? "No routines are scheduled for today." : "Add a routine such as taking medicine or locking the door."}</p></div>`}</div></article>
         <article class="card span-6"><div class="card-header"><div><h3>Appointments</h3></div></div><div class="data-list">${planRows(store.data.appointments, "appointment")}</div></article>
         <article class="card span-6"><div class="card-header"><div><h3>Reminders</h3></div>${store.data.reminders.length ? `<button class="button button-secondary button-small" type="button" data-read-text="${escapeHtml(store.data.reminders.map((item) => `${item.title} at ${item.time}. ${item.notes || ""}`).join(" "))}">${t("common.readAloud")}</button>` : ""}</div><div class="data-list">${planRows(store.data.reminders, "reminder")}</div></article>
       </div>
@@ -446,7 +459,10 @@ export function caregiverPage() {
         <article class="card span-5">
           <div class="card-header"><div><h3>What a caregiver may see</h3><p class="card-subtitle">Patient-controlled on this device.</p></div></div>
           <div class="settings-stack">
-            ${Object.entries(permissions).map(([key, enabled]) => `<label class="setting-row"><span><strong>${escapeHtml(key)}</strong></span><input type="checkbox" role="switch" data-caregiver-permission="${key}" ${enabled ? "checked" : ""}></label>`).join("")}
+            ${Object.entries(permissions).map(([key, enabled]) => {
+              const labels = { medications: "Medications", adherence: "Adherence", location: "Safe Places & Location", emergency: "Emergency Events" };
+              return `<label class="setting-row"><span><strong>${escapeHtml(labels[key] || key)}</strong></span><input type="checkbox" role="switch" data-caregiver-permission="${key}" ${enabled ? "checked" : ""}></label>`;
+            }).join("")}
           </div>
         </article>
         <article class="card span-12">
@@ -480,13 +496,13 @@ export function caregiverPage() {
         <article class="card span-12">
           <div class="card-header"><div><h3>Caregiver alert preferences</h3><p class="card-subtitle">Saved preferences only. Delivery requires an authorized notification backend and confirmation receipt.</p></div></div>
           <div class="form-grid">
-            <div class="field"><label>Missed-dose grace period (minutes)</label><input type="number" min="5" max="1440" value="${alerts.missedGraceMinutes}" data-caregiver-alert="missedGraceMinutes"></div>
-            <div class="field"><label>Multiple missed doses threshold</label><input type="number" min="1" max="20" value="${alerts.multipleMissed}" data-caregiver-alert="multipleMissed"></div>
-            <div class="field"><label>No-response check-in timeout (minutes)</label><input type="number" min="5" max="1440" value="${alerts.checkInResponseMinutes ?? 30}" data-caregiver-alert="checkInResponseMinutes"></div>
+            <div class="field"><label for="cg-missed-grace">Missed-dose grace period (minutes)</label><input id="cg-missed-grace" type="number" min="5" max="1440" value="${alerts.missedGraceMinutes}" data-caregiver-alert="missedGraceMinutes"></div>
+            <div class="field"><label for="cg-multiple-missed">Multiple missed doses threshold</label><input id="cg-multiple-missed" type="number" min="1" max="20" value="${alerts.multipleMissed}" data-caregiver-alert="multipleMissed"></div>
+            <div class="field"><label for="cg-checkin-timeout">No-response check-in timeout (minutes)</label><input id="cg-checkin-timeout" type="number" min="5" max="1440" value="${alerts.checkInResponseMinutes ?? 30}" data-caregiver-alert="checkInResponseMinutes"></div>
             <label class="setting-row"><span><strong>Notify when Emergency Help is opened</strong></span><input type="checkbox" role="switch" data-caregiver-alert="notifyOnEmergencyOpen" ${alerts.notifyOnEmergencyOpen !== false ? "checked" : ""}></label>
             <label class="setting-row"><span><strong>Emergency button</strong></span><input type="checkbox" role="switch" data-caregiver-alert="emergency" ${alerts.emergency ? "checked" : ""}></label>
             <label class="setting-row"><span><strong>I'm lost mode</strong></span><input type="checkbox" role="switch" data-caregiver-alert="lost" ${alerts.lost ? "checked" : ""}></label>
-            <div class="field"><label>Device offline threshold (minutes)</label><input type="number" min="5" max="10080" value="${alerts.offlineMinutes}" data-caregiver-alert="offlineMinutes"></div>
+            <div class="field"><label for="cg-offline-minutes">Device offline threshold (minutes)</label><input id="cg-offline-minutes" type="number" min="5" max="10080" value="${alerts.offlineMinutes}" data-caregiver-alert="offlineMinutes"></div>
           </div>
         </article>
       </div>
@@ -792,7 +808,7 @@ export async function handleAssistanceAction(target, helpers) {
     const showStep = () => helpers.openContent({
       eyebrow: `${routine.name} · step ${index + 1} of ${routine.steps.length}`,
       title: routine.steps[index],
-      body: `<div class="hero-card card">${routine.photo ? `<img src="${escapeHtml(routine.photo)}" alt="" style="width:100%;max-height:20rem;object-fit:cover;border-radius:16px">` : ""}<h2>${escapeHtml(routine.steps[index])}</h2><button class="button button-secondary" type="button" data-read-text="${escapeHtml(routine.steps[index])}">${t("common.readAloud")}</button></div>`,
+      body: `<div class="hero-card card">${routine.photo ? `<img src="${escapeHtml(routine.photo)}" alt="Photo for routine: ${escapeHtml(routine.name || routine.title || "Routine")}" style="width:100%;max-height:20rem;object-fit:cover;border-radius:16px">` : ""}<h2>${escapeHtml(routine.steps[index])}</h2><button class="button button-secondary" type="button" data-read-text="${escapeHtml(routine.steps[index])}">${t("common.readAloud")}</button></div>`,
       actions: [
         index ? { label: "Back", onClick: () => { index -= 1; showStep(); } } : null,
         index < routine.steps.length - 1
@@ -999,7 +1015,11 @@ export async function handleAssistanceAction(target, helpers) {
       try { position = await maps.requestPosition(); } catch { /* ignore */ }
     }
     const result = await deliverCaregiverAlert("emergency", position || {});
-    toast("🚨 Test emergency alert sent to linked room!", { duration: 5000 });
+    if (result.status === "delivered") {
+      toast("🚨 Test emergency alert delivered to the linked caregiver room.", { type: "success", duration: 6000 });
+    } else {
+      toast(result.error || "Could not deliver live room alert yet. Link a caregiver room or add an emergency contact first.", { type: "warning", duration: 7000 });
+    }
     return true;
   }
   if (syncAction === "enable-push") {

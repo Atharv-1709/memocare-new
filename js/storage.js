@@ -1,4 +1,4 @@
-import { uid } from "./utils.js";
+import { safeMediaUrl, uid } from "./utils.js";
 
 export const STORAGE_KEY = "memocare:data:v2";
 export const SCHEMA_VERSION = 3;
@@ -118,7 +118,7 @@ function sanitizeMedication(item) {
     instructions: string(item.instructions || item.purpose, "", 500),
     color: /^#[0-9a-f]{6}$/i.test(item.color) ? item.color : "#4f8edc",
     shape: string(item.shape, "round", 40),
-    photo: string(item.photo, "", 1_500_000),
+    photo: safeMediaUrl(string(item.photo, "", 1_500_000)),
     active: item.active !== false,
     createdAt: string(item.createdAt, new Date().toISOString(), 40),
     updatedAt: string(item.updatedAt, new Date().toISOString(), 40)
@@ -134,9 +134,9 @@ function sanitizePerson(item) {
     id: string(item.id, uid("person"), 100),
     name,
     relationship: string(item.relationship || item.relation, "", 100),
-    photo: string(item.photo || item.image, "", 4_000_000),
+    photo: safeMediaUrl(string(item.photo || item.image, "", 4_000_000)),
     phone: string(item.phone, "", 40),
-    voiceNote: string(item.voiceNote || item.voice, "", 4_000_000),
+    voiceNote: safeMediaUrl(string(item.voiceNote || item.voice, "", 4_000_000)),
     memories: string(item.memories || item.memory, "", 3000),
     identification: string(item.identification, "", 1000),
     lastInteraction: string(item.lastInteraction, "", 40),
@@ -184,8 +184,8 @@ function sanitizeMemory(item) {
     peopleTags: string(item.peopleTags, "", 500),
     placeTags: string(item.placeTags, "", 500),
     text,
-    photo: string(item.photo, "", 1_500_000),
-    voiceNote: string(item.voiceNote, "", 2_500_000),
+    photo: safeMediaUrl(string(item.photo, "", 1_500_000)),
+    voiceNote: safeMediaUrl(string(item.voiceNote, "", 2_500_000)),
     createdAt: string(item.createdAt, new Date().toISOString(), 40)
   };
 }
@@ -202,7 +202,7 @@ function sanitizeRoutine(item) {
     title: name,
     time: string(item.time, "08:00", 10),
     steps: steps.length ? steps : [name],
-    photo: string(item.photo, "", 1_500_000),
+    photo: safeMediaUrl(string(item.photo, "", 1_500_000)),
     completedAt: string(item.completedAt, "", 40) || null
   };
 }
@@ -244,7 +244,7 @@ function sanitizeDose(item) {
 function sanitizeVoicePrompt(item) {
   if (!isObject(item)) return null;
   const title = string(item.title, "", 140).trim();
-  const audioData = string(item.audioData, "", 800_000);
+  const audioData = safeMediaUrl(string(item.audioData, "", 800_000));
   if (!title || !audioData) return null;
   const categories = ["medication", "meal", "hydration", "routine", "checkin", "evening", "general"];
   return {

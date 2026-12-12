@@ -343,6 +343,7 @@ export function setupAuthUI(onProfileChange) {
   };
 
   document.addEventListener("click", async (event) => {
+    if (event.target.closest('#auth-dialog a[href^="#"]')) dialog.close();
     if (event.target.closest('[data-action="open-auth"]')) show("start");
     const view = event.target.closest("[data-auth-view]");
     if (view) show(view.dataset.authView);

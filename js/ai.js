@@ -40,6 +40,7 @@ export function aiPage() {
           <form id="ai-form" class="ai-composer">
             <label class="field-label" for="ai-prompt">Your question</label>
             <textarea id="ai-prompt" name="prompt" required maxlength="2000" placeholder="For example: Help me turn my morning routine into four simple steps."></textarea>
+            <p class="help-text">By submitting, you agree to send this question text to Puter.js (a third-party AI service). Do not include sensitive medical records, IDs, or emergencies.</p>
             <div class="row-actions"><button class="button button-primary" type="submit">Ask AI</button><button class="button button-secondary" type="button" data-ai-action="clear">Clear conversation</button></div>
           </form>
         </article>

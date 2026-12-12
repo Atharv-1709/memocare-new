@@ -3,8 +3,8 @@ import { toast } from "./notifications.js";
 
 const ICONS = ["☀", "☕", "★", "♥", "⌂", "♫", "✿", "●"];
 const WORDS = ["HOME", "FAMILY", "GARDEN", "MORNING", "TEA", "SMILE", "MUSIC", "FRIEND"];
-let memory = { deck: [], open: [], matched: new Set(), moves: 0, locked: false };
-let sequence = { values: [], input: [], level: 1, accepting: false };
+let memory = { deck: [], open: [], matched: new Set(), moves: 0, locked: false, gameId: 0 };
+let sequence = { values: [], input: [], level: 1, accepting: false, runId: 0 };
 let recall = { words: [], hidden: false };
 
 export function shuffle(values, random = Math.random) {
@@ -17,7 +17,7 @@ export function shuffle(values, random = Math.random) {
 }
 
 function newMemory() {
-  memory = { deck: shuffle([...ICONS, ...ICONS]), open: [], matched: new Set(), moves: 0, locked: false };
+  memory = { deck: shuffle([...ICONS, ...ICONS]), open: [], matched: new Set(), moves: 0, locked: false, gameId: (memory.gameId || 0) + 1 };
 }
 
 function memoryMarkup() {
@@ -82,6 +82,8 @@ function refresh(id, markup) {
 }
 
 async function showSequence() {
+  const runId = (sequence.runId || 0) + 1;
+  sequence.runId = runId;
   sequence.values = Array.from({ length: sequence.level + 2 }, () => Math.floor(Math.random() * 4));
   sequence.input = [];
   sequence.accepting = false;
@@ -89,10 +91,12 @@ async function showSequence() {
   if (status) status.textContent = "Watch the sequence…";
   for (const key of sequence.values) {
     await new Promise((resolve) => setTimeout(resolve, 380));
+    if (sequence.runId !== runId) return;
     const button = document.querySelector(`[data-sequence-key="${key}"]`);
     button?.classList.add("is-active");
     await new Promise((resolve) => setTimeout(resolve, 420));
     button?.classList.remove("is-active");
+    if (sequence.runId !== runId) return;
   }
   sequence.accepting = true;
   if (status) status.textContent = "Your turn. Repeat the sequence.";
@@ -114,7 +118,13 @@ export async function handleGameAction(target) {
         if (memory.matched.size === memory.deck.length) toast(`Excellent! You matched every pair in ${memory.moves} moves.`, { type: "success" });
       } else {
         memory.locked = true;
-        setTimeout(() => { memory.open = []; memory.locked = false; refresh("memory-game", memoryMarkup()); }, 750);
+        const flipGameId = memory.gameId;
+        setTimeout(() => {
+          if (memory.gameId !== flipGameId) return;
+          memory.open = [];
+          memory.locked = false;
+          refresh("memory-game", memoryMarkup());
+        }, 750);
       }
     }
     return true;

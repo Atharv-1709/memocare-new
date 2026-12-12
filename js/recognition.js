@@ -130,7 +130,7 @@ class FaceRecognitionService {
       }
       const confidence = Math.max(0, Math.round((1 - match.distance) * 100));
       this.status(`Recognized ${person.name} (${confidence}% match).`, "success");
-      if (output) output.innerHTML = `<article class="recognized-person"><div class="person-avatar">${person.photo ? `<img src="${escapeHtml(person.photo)}" alt="">` : escapeHtml(person.name.slice(0, 2))}</div><div><h3>${escapeHtml(person.name)}</h3><p>${escapeHtml(person.relationship || "Important person")}</p><p>${escapeHtml(person.memories || person.identification || "")}</p>${person.phone ? `<a class="button button-primary button-small" href="tel:${escapeHtml(person.phone)}">Call ${escapeHtml(person.name)}</a>` : ""}</div></article>`;
+      if (output) output.innerHTML = `<article class="recognized-person"><div class="person-avatar">${person.photo ? `<img src="${escapeHtml(person.photo)}" alt="Photo of ${escapeHtml(person.name)}">` : escapeHtml(person.name.slice(0, 2))}</div><div><h3>${escapeHtml(person.name)}</h3><p>${escapeHtml(person.relationship || "Important person")}</p><p>${escapeHtml(person.memories || person.identification || "")}</p>${person.phone ? `<a class="button button-primary button-small" href="tel:${escapeHtml(person.phone)}">Call ${escapeHtml(person.name)}</a>` : ""}</div></article>`;
     } catch (error) {
       console.error("MemoCare face recognition:", error);
       this.status("Recognition paused after a camera error. Stop and retry.", "error");

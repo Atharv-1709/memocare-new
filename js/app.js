@@ -25,12 +25,12 @@ import {
   todayPage
 } from "./assistance.js";
 import { handleMapAction, maps, placesPage } from "./maps.js";
-import { $, escapeHtml, formatDate, formatTime, downloadJson, readFileAsText, todayKey, uid } from "./utils.js";
+import { $, escapeHtml, formatDate, formatTime, downloadJson, readFileAsText, safeUrl, todayKey, uid } from "./utils.js";
 import { alarms, deliverCaregiverAlert, emergencyContact, offerCaregiverHandoff } from "./alerts.js";
 import { gamesPage, handleGameAction } from "./games.js";
 import { faceRecognition, handleFaceAction, recognitionPage } from "./recognition.js";
 import { aiPage, handleAiAction, setupAiForm } from "./ai.js";
-import { disclaimerPage, privacyPage, termsPage } from "./legal.js";
+import { cookiesPage, disclaimerPage, privacyPage, refundPage, termsPage } from "./legal.js";
 import {
   askAgainCardMarkup,
   computeNextAction,
@@ -560,6 +560,8 @@ const pageFactories = {
   settings: settingsPage,
   terms: termsPage,
   privacy: privacyPage,
+  cookies: cookiesPage,
+  refund: refundPage,
   disclaimer: disclaimerPage
 };
 
@@ -607,8 +609,10 @@ function openMoreHelpMenu() {
         </button>
       `).join("")}</div>
       <p class="legal-inline-links" style="margin-top:1rem">
-        <a href="#terms" data-mobile-route="terms">Terms of Use</a> ·
+        <a href="#terms" data-mobile-route="terms">Terms &amp; Conditions</a> ·
         <a href="#privacy" data-mobile-route="privacy">Privacy Policy</a> ·
+        <a href="#cookies" data-mobile-route="cookies">Cookie Policy</a> ·
+        <a href="#refund" data-mobile-route="refund">Refund Policy</a> ·
         <a href="#disclaimer" data-mobile-route="disclaimer">Medical &amp; Emergency Disclaimer</a>
       </p>
     `,
@@ -643,6 +647,11 @@ function openContent({ eyebrow = "", title, body, actions = [] }) {
     <button class="button ${action.primary ? "button-primary" : action.dangerous ? "button-danger" : "button-secondary"}" type="button" data-dialog-callback="${index}">${escapeHtml(action.label)}</button>
   `).join("");
   if (!appDialog.open) appDialog.showModal();
+  requestAnimationFrame(() => {
+    const firstField = dialogBody.querySelector("input:not([type='hidden']), select, textarea");
+    const primaryBtn = dialogActions.querySelector(".button-primary, .button-danger, [data-dialog-callback]");
+    (firstField || primaryBtn)?.focus?.();
+  });
 }
 
 function openForm({ eyebrow = "", title, body, submitLabel = "Save", onSubmit, onRender }) {
@@ -807,6 +816,11 @@ async function handleGlobalClick(event) {
   handled.add(event);
   const target = event.target;
   if (!(target instanceof Element)) return;
+  const closeTrigger = target.closest("[data-dialog-close]");
+  if (closeTrigger) {
+    closeTrigger.closest("dialog")?.close();
+    return;
+  }
   const callback = target.closest("[data-dialog-callback]");
   if (callback) {
     await dialogCallbacks[Number(callback.dataset.dialogCallback)]?.();
@@ -939,13 +953,90 @@ async function handleGlobalClick(event) {
 }
 
 function setupInputs() {
+  dialogForm?.addEventListener("submit", (event) => {
+    event.preventDefault();
+    const submitBtn = dialogActions.querySelector(".button-primary, .button-danger, [data-dialog-callback]:last-child");
+    submitBtn?.click();
+  });
+  document.getElementById("auth-form")?.addEventListener("submit", (event) => {
+    event.preventDefault();
+  });
   document.addEventListener("input", (event) => {
     if (event.target.id === "memory-search") filterMemories(event.target.value);
   });
   document.addEventListener("keydown", (event) => {
-    if (event.key === "Enter" && event.target.id === "ask-again-input") {
-      event.preventDefault();
-      document.querySelector('[data-fv-action="submit-ask"]')?.click();
+    const target = event.target;
+    if (event.key === "Escape") {
+      const emergencyDismiss = document.getElementById("emergency-dismiss-btn");
+      if (emergencyDismiss) {
+        event.preventDefault();
+        emergencyDismiss.click();
+        return;
+      }
+      const openDialog = [...document.querySelectorAll("dialog[open]")].pop();
+      if (openDialog) {
+        event.preventDefault();
+        openDialog.close();
+        return;
+      }
+      if (target instanceof HTMLInputElement && target.id === "memory-search" && target.value) {
+        event.preventDefault();
+        target.value = "";
+        filterMemories("");
+        return;
+      }
+      const toastRegion = document.getElementById("toast-region");
+      if (toastRegion?.lastElementChild) {
+        event.preventDefault();
+        toastRegion.lastElementChild.remove();
+        return;
+      }
+    }
+
+    if (event.key === "Enter") {
+      if (!(target instanceof Element)) return;
+      if (target.id === "ask-again-input") {
+        event.preventDefault();
+        document.querySelector('[data-fv-action="submit-ask"]')?.click();
+        return;
+      }
+      if (target.id === "sync-join-input") {
+        event.preventDefault();
+        document.querySelector('[data-sync-action="join"]')?.click();
+        return;
+      }
+      if (target.id === "recall-answer") {
+        event.preventDefault();
+        document.querySelector('[data-game-action="check-recall"]')?.click();
+        return;
+      }
+      if (target.id === "ai-prompt" && !event.shiftKey) {
+        event.preventDefault();
+        document.getElementById("ai-form")?.requestSubmit?.();
+        return;
+      }
+      if (target.closest("#app-dialog") && target.matches("input:not([type='file']):not([type='checkbox']):not([type='radio']), select")) {
+        event.preventDefault();
+        const submitBtn = dialogActions.querySelector(".button-primary, .button-danger, [data-dialog-callback]:last-child");
+        submitBtn?.click();
+        return;
+      }
+      if (target.closest("#auth-dialog") && target.matches("input, select")) {
+        event.preventDefault();
+        const authContent = document.getElementById("auth-content");
+        if (target.id === "auth-phone") {
+          authContent?.querySelector('[data-auth-action="send-code"]')?.click();
+        } else if (target.id === "auth-code") {
+          authContent?.querySelector('[data-auth-action="confirm-code"]')?.click();
+        } else {
+          authContent?.querySelector('[data-auth-action="login"], [data-auth-action="signup"], [data-auth-action="guest"]')?.click();
+        }
+        return;
+      }
+      if (target.closest("#accessibility-dialog") && target.matches("input, select")) {
+        event.preventDefault();
+        document.getElementById("accessibility-dialog")?.close();
+      }
     }
   });
   document.addEventListener("change", async (event) => {
@@ -1193,7 +1284,9 @@ function showCaregiverEmergencyOverlay(alert) {
   overlay.setAttribute("aria-labelledby", "emergency-alert-title");
 
   const contact = emergencyContact();
-  const mapsUrl = alert.mapsUrl || (alert.location?.lat != null ? `https://www.google.com/maps?q=${alert.location.lat},${alert.location.lng}` : "");
+  const rawMapsUrl = alert.mapsUrl || (alert.location?.lat != null && alert.location?.lng != null ? `https://www.google.com/maps?q=${encodeURIComponent(alert.location.lat)},${encodeURIComponent(alert.location.lng)}` : "");
+  const mapsUrl = safeUrl(rawMapsUrl);
+  const contactTel = contact?.phone ? safeUrl(`tel:${String(contact.phone).replace(/[^\d+]/g, "")}`) : "";
   const timeStr = alert.createdAt ? formatDate(alert.createdAt, getLanguageMeta().locale, { timeStyle: "short", dateStyle: "short" }) : "Just now";
 
   overlay.innerHTML = `
@@ -1210,7 +1303,7 @@ function showCaregiverEmergencyOverlay(alert) {
       </div>
       ${mapsUrl ? `
         <div class="emergency-location-row">
-          <a class="button button-primary" href="${escapeHtml(mapsUrl)}" target="_blank" rel="noopener" style="width:100%;font-size:1.05rem">
+          <a class="button button-primary" href="${escapeHtml(mapsUrl)}" target="_blank" rel="noopener noreferrer" style="width:100%;font-size:1.05rem">
             📍 Open Live GPS Location in Google Maps
           </a>
         </div>
@@ -1219,12 +1312,11 @@ function showCaregiverEmergencyOverlay(alert) {
         <button class="button-acknowledge" type="button" id="emergency-dismiss-btn">
           ✅ Acknowledge & Stop Alarm
         </button>
-        ${contact?.phone ? `
-          <a class="button button-secondary" href="tel:${escapeHtml(contact.phone)}" style="width:100%">
+        ${contactTel ? `
+          <a class="button button-secondary" href="${escapeHtml(contactTel)}" style="width:100%">
             📞 Call Emergency Contact (${escapeHtml(contact.name || contact.phone)})
           </a>
         ` : ""}
-        <div class="span-12">${syncLinkCardMarkup(profile.role)}</div>
       </div>
     </div>
   `;

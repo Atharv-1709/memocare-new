@@ -13,10 +13,11 @@ globalThis.sessionStorage ??= {
 };
 
 const { store, validateData } = await import("../js/storage.js");
-const { termsPage, privacyPage, disclaimerPage } = await import("../js/legal.js");
+const { safeUrl, safeMediaUrl } = await import("../js/utils.js");
+const { termsPage, privacyPage, cookiesPage, refundPage, disclaimerPage } = await import("../js/legal.js");
 const { renderAuth } = await import("../js/auth.js");
 const { medicationPage, todayMedicationTimeline } = await import("../js/medications.js");
-const { emergencyPage } = await import("../js/assistance.js");
+const { emergencyPage, peoplePage, memoriesPage } = await import("../js/assistance.js");
 
 test("legal pages render required India beta sections and disclaimers", () => {
   const terms = termsPage();
@@ -68,4 +69,31 @@ test("medication and emergency screens show calm, non-overpromising copy and pat
   assert.match(emergency, /Show emergency contacts/);
   assert.match(emergency, /Show saved address/);
   assert.match(emergency, /I understand/);
+});
+
+test("cookie policy, refund policy, media/url sanitization, and descriptive image alt text work", () => {
+  const cookies = cookiesPage();
+  assert.match(cookies, /Cookie Policy/);
+  assert.match(cookies, /No analytics or advertising cookies/);
+
+  const refund = refundPage();
+  assert.match(refund, /Refund Policy/);
+  assert.match(refund, /Free student\/non-commercial beta/);
+
+  assert.equal(safeUrl("javascript:alert(1)"), "");
+  assert.equal(safeUrl("https://www.google.com/maps?q=1,2"), "https://www.google.com/maps?q=1,2");
+  assert.equal(safeMediaUrl("data:text/html;base64,PHNjcmlwdD4="), "");
+  assert.equal(safeMediaUrl("data:image/jpeg;base64,/9j/4AAQ=="), "data:image/jpeg;base64,/9j/4AAQ==");
+  assert.equal(safeMediaUrl("data:audio/webm;codecs=opus;base64,GkXfo59="), "data:audio/webm;codecs=opus;base64,GkXfo59=");
+
+  store.reset();
+  store.update((data) => {
+    data.people.push({ id: "p1", name: "Asha", relationship: "Mother", photo: "data:image/png;base64,AAAA", voiceNote: "", memories: "", identification: "", lastInteraction: "", faceDescriptor: [] });
+    data.memories.push({ id: "m1", title: "Tea by the garden", date: "2026-12-01", mood: "calm", peopleTags: "", placeTags: "", text: "Evening tea", photo: "data:image/png;base64,AAAA", voiceNote: "", createdAt: "2026-12-01T10:00:00Z" });
+    data.medications.push({ id: "med1", name: "Aspirin", dosage: "75mg", form: "tablet", time: "08:00", frequency: "daily", startDate: "", endDate: "", foodTiming: "after", instructions: "", color: "#4f8edc", shape: "round", photo: "data:image/png;base64,AAAA", active: true });
+  });
+
+  assert.match(peoplePage(), /alt="Photo of Asha"/);
+  assert.match(memoriesPage(), /alt="Photo for memory: Tea by the garden"/);
+  assert.match(medicationPage(), /alt="Aspirin photo"/);
 });

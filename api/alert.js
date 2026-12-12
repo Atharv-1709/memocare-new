@@ -8,15 +8,29 @@ function setCors(res) {
   res.setHeader("Access-Control-Allow-Headers", "Content-Type");
 }
 
+const ALLOWED_PUSH_HOSTS = new Set([
+  "fcm.googleapis.com",
+  "updates.push.services.mozilla.com",
+  "web.push.apple.com",
+  "android.googleapis.com",
+]);
+
+function isAllowedPushHost(hostname = "") {
+  const host = String(hostname).toLowerCase();
+  if (ALLOWED_PUSH_HOSTS.has(host)) return true;
+  return host.endsWith(".push.apple.com") || host.endsWith(".notify.windows.com");
+}
+
 function isValidSubscription(sub) {
-  return Boolean(
-    sub &&
-    typeof sub.endpoint === "string" &&
-    /^https:\/\//i.test(sub.endpoint) &&
-    sub.keys &&
-    typeof sub.keys.p256dh === "string" &&
-    typeof sub.keys.auth === "string"
-  );
+  if (!sub || typeof sub.endpoint !== "string" || !sub.keys || typeof sub.keys.p256dh !== "string" || typeof sub.keys.auth !== "string") {
+    return false;
+  }
+  try {
+    const parsed = new URL(sub.endpoint);
+    return parsed.protocol === "https:" && isAllowedPushHost(parsed.hostname);
+  } catch {
+    return false;
+  }
 }
 
 export default async function handler(req, res) {
@@ -49,8 +63,16 @@ export default async function handler(req, res) {
     return;
   }
 
-  const body = typeof req.body === "string" ? JSON.parse(req.body || "{}") : (req.body || {});
-  const subscriptions = Array.isArray(body.subscriptions) ? body.subscriptions.filter(isValidSubscription) : [];
+  let body = {};
+  try {
+    body = typeof req.body === "string" ? JSON.parse(req.body || "{}") : (req.body || {});
+  } catch {
+    res.status(400).json({ error: "Invalid JSON request body." });
+    return;
+  }
+  const subscriptions = Array.isArray(body.subscriptions)
+    ? body.subscriptions.filter(isValidSubscription).slice(0, 10)
+    : [];
   if (!subscriptions.length) {
     res.status(400).json({ error: "No caregiver push subscriptions were provided." });
     return;

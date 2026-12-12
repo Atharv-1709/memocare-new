@@ -14,7 +14,7 @@
  */
 
 import { firebaseConfig } from "../config/auth-config.js";
-import { store } from "./storage.js";
+import { store, validateData } from "./storage.js";
 import { toast } from "./notifications.js";
 
 const FIRESTORE_VERSION = "10.14.1";
@@ -343,40 +343,47 @@ class SyncService extends EventTarget {
   }
 
   _applyRemoteData(roomData) {
+    if (!roomData || typeof roomData !== "object") return;
     store.update((data) => {
+      const sanitized = validateData({
+        ...data,
+        ...Object.fromEntries(SYNCED_FIELDS.filter((f) => Array.isArray(roomData[f])).map((f) => [f, roomData[f]])),
+        profile: {
+          ...data.profile,
+          patientName: typeof roomData.patientName === "string" ? roomData.patientName : data.profile.patientName,
+          caregiverName: typeof roomData.caregiverName === "string" ? roomData.caregiverName : data.profile.caregiverName
+        },
+        settings: {
+          ...data.settings,
+          eveningCalm: roomData.eveningCalm && typeof roomData.eveningCalm === "object"
+            ? { ...data.settings.eveningCalm, ...roomData.eveningCalm }
+            : data.settings.eveningCalm,
+          caregiverAlerts: roomData.caregiverAlerts && typeof roomData.caregiverAlerts === "object"
+            ? { ...data.settings.caregiverAlerts, ...roomData.caregiverAlerts }
+            : data.settings.caregiverAlerts
+        },
+        pendingCheckIn: "pendingCheckIn" in roomData ? (roomData.pendingCheckIn || null) : data.pendingCheckIn
+      }).data;
+
       for (const field of SYNCED_FIELDS) {
         if (field === "caregiverPushSubscriptions") continue;
         if (Array.isArray(roomData[field])) {
-          data[field] = roomData[field];
+          data[field] = sanitized[field];
         }
       }
       if (Array.isArray(roomData.caregiverPushSubscriptions)) {
         const byEndpoint = new Map();
-        for (const sub of [...(data.caregiverPushSubscriptions || []), ...roomData.caregiverPushSubscriptions]) {
+        for (const sub of [...(data.caregiverPushSubscriptions || []), ...sanitized.caregiverPushSubscriptions]) {
           if (sub?.endpoint) byEndpoint.set(sub.endpoint, sub);
         }
         data.caregiverPushSubscriptions = [...byEndpoint.values()].slice(-10);
       }
-      if (roomData.patientName && typeof roomData.patientName === "string") {
-        data.profile.patientName = roomData.patientName;
-      }
-      if (roomData.caregiverName && typeof roomData.caregiverName === "string") {
-        data.profile.caregiverName = roomData.caregiverName;
-      }
-      if (roomData.eveningCalm && typeof roomData.eveningCalm === "object") {
-        data.settings.eveningCalm = {
-          ...data.settings.eveningCalm,
-          ...roomData.eveningCalm
-        };
-      }
-      if (roomData.caregiverAlerts && typeof roomData.caregiverAlerts === "object") {
-        data.settings.caregiverAlerts = {
-          ...data.settings.caregiverAlerts,
-          ...roomData.caregiverAlerts
-        };
-      }
+      data.profile.patientName = sanitized.profile.patientName;
+      data.profile.caregiverName = sanitized.profile.caregiverName;
+      data.settings.eveningCalm = sanitized.settings.eveningCalm;
+      data.settings.caregiverAlerts = sanitized.settings.caregiverAlerts;
       if ("pendingCheckIn" in roomData) {
-        data.pendingCheckIn = roomData.pendingCheckIn || null;
+        data.pendingCheckIn = sanitized.pendingCheckIn;
       }
     });
   }

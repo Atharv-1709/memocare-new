@@ -13,6 +13,8 @@ export const routes = [
   { id: "settings", icon: "⚙", titleKey: "nav.settings" },
   { id: "terms", icon: "§", titleKey: "nav.terms", hiddenInNav: true },
   { id: "privacy", icon: "§", titleKey: "nav.privacy", hiddenInNav: true },
+  { id: "cookies", icon: "§", titleKey: "nav.cookies", hiddenInNav: true },
+  { id: "refund", icon: "§", titleKey: "nav.refund", hiddenInNav: true },
   { id: "disclaimer", icon: "!", titleKey: "nav.disclaimer", hiddenInNav: true }
 ];
 

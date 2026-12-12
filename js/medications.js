@@ -260,7 +260,7 @@ export function medicationCard(medication, { timeline = false } = {}) {
   };
   return `
     <article class="${timeline ? "timeline-item" : "card medication-card"}" style="--pill-color:${escapeHtml(medication.color)}" data-medication-id="${medication.id}">
-      ${!timeline && medication.photo ? `<img src="${escapeHtml(medication.photo)}" alt="" class="medication-photo">` : ""}
+      ${!timeline && medication.photo ? `<img src="${escapeHtml(medication.photo)}" alt="${escapeHtml(medication.name)} photo" class="medication-photo">` : ""}
       ${timeline ? `<div class="timeline-time"><span class="schedule-label">Scheduled</span>${escapeHtml(formatTime(medication.time, getLanguageMeta().locale))}</div>` : ""}
       <div class="data-row-main">
         <div class="medication-heading">

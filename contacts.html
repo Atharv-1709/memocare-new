@@ -873,6 +873,13 @@ async function checkImageForFace(imgElement, feedbackElement) {
   }
 }
 
+function localAvatarDataUrl(name = "M") {
+  const initials = String(name || "M").trim().split(/\s+/).slice(0, 2).map((w) => w[0] || "").join("").toUpperCase() || "M";
+  const safe = initials.replace(/[^A-Z0-9]/g, "") || "M";
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96" viewBox="0 0 96 96"><rect width="96" height="96" rx="48" fill="#D6E4FF"/><text x="50%" y="54%" dominant-baseline="middle" text-anchor="middle" fill="#1A2A44" font-family="Arial,sans-serif" font-size="34" font-weight="700">${safe}</text></svg>`;
+  return `data:image/svg+xml;charset=UTF-8,${encodeURIComponent(svg)}`;
+}
+
 // ======================== RENDER CONTACTS ========================
 function renderFamily() {
   const container = document.getElementById('familyList');
@@ -886,11 +893,12 @@ function renderFamily() {
 
   let html = '';
   family.forEach((member, idx) => {
-    const picture = member.image || `https://ui-avatars.com/api/?background=ACC9FF&color=1A2A44&bold=true&name=${encodeURIComponent(member.name)}`;
+    const fallbackAvatar = localAvatarDataUrl(member.name);
+    const picture = member.image || fallbackAvatar;
     html += `
       <div class="contact-card">
         <div class="contact-left">
-          <img src="${picture}" class="pfp" alt="${escapeHtml(member.name)}" onerror="this.src='https://ui-avatars.com/api/?background=D6E4FF&color=233B5E&name=${encodeURIComponent(member.name)}'">
+          <img src="${picture}" class="pfp" alt="${escapeHtml(member.name)}" onerror="this.onerror=null;this.src='${fallbackAvatar}'">
           <div class="contact-text">
             <b>${escapeHtml(member.name)}</b>
             <p><i class="fas fa-hand-peace"></i> ${escapeHtml(member.relation || '')}</p>
