@@ -314,7 +314,6 @@
 
 [data-simple="true"] .optional-detail,
 [data-simple="true"] .advanced-only { display: none !important; }
-[data-simple="true"] .sidebar .nav-link:not([data-route-link="home"]):not([data-route-link="today"]):not([data-route-link="medications"]):not([data-route-link="people"]):not([data-route-link="places"]):not([data-route-link="emergency"]),
 [data-simple="true"] .topbar-actions > :first-child { display: none !important; }
 
 @media (max-width: 900px) {

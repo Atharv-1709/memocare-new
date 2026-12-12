@@ -85,27 +85,22 @@ function navMarkup(routeList) {
 }
 
 const CAREGIVER_ONLY_ROUTES = new Set(["caregiver"]);
-const PATIENT_ONLY_ROUTES = new Set(["memories", "games", "ai"]);
 
 export function isRouteAllowedForRole(routeId, role = store.data.profile.role) {
   if (CAREGIVER_ONLY_ROUTES.has(routeId) && role !== "caregiver") return false;
-  if (PATIENT_ONLY_ROUTES.has(routeId) && role !== "patient") return false;
   return true;
 }
 
 function renderNavigation() {
-  const simpleIds = new Set(["home", "today", "medications", "people", "places", "emergency"]);
   const allowedRoutes = routes.filter((route) => !route.hiddenInNav && isRouteAllowedForRole(route.id));
 
-  const desktopRoutes = store.data.settings.simplified
-    ? allowedRoutes.filter((route) => simpleIds.has(route.id))
-    : allowedRoutes;
+  const desktopRoutes = allowedRoutes;
   const mobileCoreIds = ["home", "today", "medications", "people"];
   const mobileCoreRoutes = allowedRoutes.filter((route) => mobileCoreIds.includes(route.id));
   const mobileMoreRoutes = allowedRoutes.filter((route) => !mobileCoreIds.includes(route.id));
   const phoneView = typeof window !== "undefined" && window.matchMedia("(max-width: 640px)").matches;
   const mobileRoutes = phoneView
-    ? (store.data.settings.simplified ? [...desktopRoutes, { id: "more", icon: "⋯", titleKey: "nav.more" }] : allowedRoutes)
+    ? allowedRoutes
     : [...mobileCoreRoutes, { id: "more", icon: "⋯", titleKey: "nav.more" }];
   $("#desktop-nav").innerHTML = navMarkup(desktopRoutes);
   $("#mobile-nav").innerHTML = navMarkup(mobileRoutes);
