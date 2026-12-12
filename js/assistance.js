@@ -449,10 +449,10 @@ export function caregiverPage() {
             ${Object.entries(permissions).map(([key, enabled]) => `<label class="setting-row"><span><strong>${escapeHtml(key)}</strong></span><input type="checkbox" role="switch" data-caregiver-permission="${key}" ${enabled ? "checked" : ""}></label>`).join("")}
           </div>
         </article>
-        <article class="card span-6">
+        <article class="card span-12">
           <div class="card-header"><div><h3>Check-ins and emergency events</h3></div></div>
           <div class="data-list">
-            ${store.data.checkIns.slice(-3).reverse().map((item) => {
+            ${store.data.checkIns.slice(-6).reverse().map((item) => {
               const label = item.delivery === "delivered" ? "delivered"
                 : item.delivery === "pending" ? "SMS / WhatsApp handoff ready"
                 : (item.delivery === "saved-local" || item.delivery === "unavailable") ? "saved on device (link room or add contact to notify)"
@@ -460,7 +460,7 @@ export function caregiverPage() {
                 : (item.delivery || "saved");
               return `<div class="data-row"><div><strong>${escapeHtml(item.title)}</strong><p>${formatDate(item.timestamp, getLanguageMeta().locale, { dateStyle: "medium", timeStyle: "short" })} · ${escapeHtml(label)}</p></div></div>`;
             }).join("") || '<p>No check-ins saved.</p>'}
-            ${store.data.emergencyEvents.slice(-3).reverse().map((item) => {
+            ${store.data.emergencyEvents.slice(-6).reverse().map((item) => {
               const label = item.delivery === "delivered" ? "delivered"
                 : item.delivery === "pending" ? "SMS / WhatsApp handoff ready"
                 : (item.delivery === "saved-local" || item.delivery === "unavailable") ? "saved on device (link room or add contact to notify)"

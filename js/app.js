@@ -202,8 +202,8 @@ function homePage() {
     .sort((a, b) => `${a.date}${a.time}`.localeCompare(`${b.date}${b.time}`))
     .slice(0, 4);
 
-  // Simplified / calm patient experience (default for patients, optional for caregivers).
-  if (store.data.settings.simplified) {
+  // Simplified / calm patient experience (patients only; caregivers keep their panel).
+  if (store.data.settings.simplified && !isCaregiver) {
     if (isEveningCalmActive(now, { allowAuto: !isCaregiver })) {
       return eveningCalmMarkup(now);
     }
@@ -428,7 +428,7 @@ function homePage() {
 
         <article class="card span-7">
           <div class="card-header">
-            <div><h3>Recent patient activity</h3><p class="card-subtitle">Latest dose logs and check-ins.</p></div>
+            <div><h3>Recent patient activity</h3><p class="card-subtitle">Latest dose logs.</p></div>
             <a href="#caregiver">Full summary →</a>
           </div>
           <div class="data-list">
@@ -445,6 +445,20 @@ function homePage() {
             <button class="quick-action" type="button" data-route-action="places"><span>⌖</span><span><strong>Safe places</strong><small>Safety zones &amp; home</small></span></button>
             <button class="quick-action" type="button" data-route-action="caregiver"><span>♢</span><span><strong>Caregiver dashboard</strong><small>Sync, voice &amp; alerts</small></span></button>
             <button class="quick-action" type="button" data-route-action="settings"><span>⚙</span><span><strong>Settings</strong><small>Profile &amp; preferences</small></span></button>
+          </div>
+        </article>
+
+        <article class="card span-12">
+          <div class="card-header">
+            <div><h3>Check-ins and emergency events</h3><p class="card-subtitle">Recent “I’m okay” check-ins, lost alerts, and safety-zone events.</p></div>
+            <a href="#caregiver">Manage →</a>
+          </div>
+          <div class="data-list">
+            ${[...store.data.checkIns, ...store.data.emergencyEvents]
+    .sort((a, b) => String(b.timestamp || "").localeCompare(String(a.timestamp || "")))
+    .slice(0, 6)
+    .map((item) => `<div class="data-row"><div><strong>${escapeHtml(item.title || item.type || "Event")}</strong><p>${formatDate(item.timestamp, locale, { dateStyle: "medium", timeStyle: "short" })} · ${escapeHtml(item.delivery || "saved")}</p></div></div>`)
+    .join("") || '<div class="empty-state"><p>No check-ins or emergency events recorded yet.</p></div>'}
           </div>
         </article>
       </div>
@@ -506,11 +520,11 @@ function settingsPage() {
             <a class="button button-secondary" href="./privacy.html">Read privacy notice</a>
           </div>
         </article>
+        <article class="card span-12 danger-zone">
+          <div class="card-header"><div><h3>Delete all MemoCare data</h3><p class="card-subtitle">This permanently removes the current on-device profile after confirmation.</p></div></div>
+          <button class="button button-danger" type="button" data-settings-action="delete-all">${t("settings.deleteAll")}</button>
+        </article>
         ${isCaregiver ? `
-          <article class="card span-12 danger-zone">
-            <div class="card-header"><div><h3>Delete all MemoCare data</h3><p class="card-subtitle">This permanently removes the current on-device profile after confirmation.</p></div></div>
-            <button class="button button-danger" type="button" data-settings-action="delete-all">${t("settings.deleteAll")}</button>
-          </article>
           <article class="card span-12">
             <h3>Authentication setup</h3>
             <p>MemoCare supports genuine Firebase email/password, Google, phone OTP, password reset, session persistence, and logout flows after <code>config/auth-config.js</code> is configured. Admin keys and private credentials must never be placed in frontend files.</p>
@@ -766,20 +780,18 @@ async function handleSettingsAction(target) {
   }
   if (action === "export") downloadJson(store.export(), `memocare-export-${new Date().toISOString().slice(0, 10)}.json`);
   if (action === "delete-all") {
-    if (store.data.profile.role !== "caregiver") {
-      toast("Only a caregiver can delete all MemoCare data.", { type: "info" });
-      return true;
-    }
     confirmDialog({
       title: "Delete all on-device MemoCare data?",
       message: "Medicines, people, memories, routines, places, settings, adherence, and device logs will be permanently removed from this browser.",
       confirmLabel: "Delete everything",
       dangerous: true,
       onConfirm() {
+        sync.leave();
         store.reset();
         setLanguage("en").then(() => {
           applyAccessibility();
           updateProfileUI();
+          toast("All on-device MemoCare data deleted.");
           navigate("home");
           renderRoute("home");
         });
@@ -1083,6 +1095,23 @@ function setupCaregiverAlertsListener() {
     const alert = event.detail;
     if (!alert) return;
 
+    if (store.data.profile.role === "caregiver") {
+      store.update((data) => {
+        const exists = data.emergencyEvents.some((e) => e.id === alert.id || (e.timestamp === alert.createdAt && e.type === alert.type));
+        if (!exists) {
+          data.emergencyEvents.push({
+            id: alert.id || uid("event"),
+            type: alert.type || "emergency",
+            title: alert.message || "Emergency alert",
+            timestamp: alert.createdAt || new Date().toISOString(),
+            delivery: "delivered"
+          });
+          data.emergencyEvents = data.emergencyEvents.slice(-100);
+        }
+      });
+      if (activeRoute === "caregiver" || activeRoute === "home") renderRoute(activeRoute);
+    }
+
     // Trigger loud siren beeps, speech TTS and local push notification
     alarms.ringEmergency(alert).catch(() => { });
 
@@ -1093,6 +1122,22 @@ function setupCaregiverAlertsListener() {
   sync.addEventListener("caregiver-update", (event) => {
     const alert = event.detail;
     if (!alert || store.data.profile.role !== "caregiver") return;
+    if (alert.type === "okay") {
+      store.update((data) => {
+        const exists = data.checkIns.some((c) => c.id === alert.id || c.timestamp === alert.createdAt);
+        if (!exists) {
+          data.checkIns.push({
+            id: alert.id || uid("checkin"),
+            type: "okay",
+            title: "I’m okay",
+            timestamp: alert.createdAt || new Date().toISOString(),
+            delivery: "delivered"
+          });
+          data.checkIns = data.checkIns.slice(-100);
+        }
+      });
+      if (activeRoute === "caregiver" || activeRoute === "home") renderRoute(activeRoute);
+    }
     const title = alert.type === "medication-due"
       ? "Medicine reminder"
       : (alert.type === "repeated-question"

@@ -191,10 +191,12 @@ class SyncService extends EventTarget {
     this._emit();
 
     const ref = this.api.doc(this.db, "careRooms", roomId);
+    let initialSnapshot = true;
     this.unsubscribe = this.api.onSnapshot(ref, (snap) => {
       if (!snap.exists()) return;
       if (this._ignoreNextSnapshot) {
         this._ignoreNextSnapshot = false;
+        initialSnapshot = false;
         return;
       }
       const data = snap.data();
@@ -208,13 +210,16 @@ class SyncService extends EventTarget {
       const justLinked = bothConnected && !this.peerLinked;
       this.peerLinked = bothConnected;
 
-      // Only apply full data if the last update was from the OTHER role
-      if (data.lastUpdatedBy && data.lastUpdatedBy !== myRole) {
+      // Apply remote data when updated by the other role, OR on initial snapshot
+      // so refreshing restores any check-ins / emergency events / doses saved in the room.
+      if (initialSnapshot || (data.lastUpdatedBy && data.lastUpdatedBy !== myRole)) {
         this._applyRemoteData(data);
-        if (justLinked) {
-          toast(`🔗 ${otherRole === "caregiver" ? "Caregiver" : "Patient"} joined room ${roomId}! You are now linked.`, { type: "success", duration: 6000 });
-        } else {
-          toast(`📲 Medication list updated by your ${data.lastUpdatedBy === "caregiver" ? "caregiver" : "patient"}.`, { type: "info", duration: 5000 });
+        if (!initialSnapshot) {
+          if (justLinked) {
+            toast(`🔗 ${otherRole === "caregiver" ? "Caregiver" : "Patient"} joined room ${roomId}! You are now linked.`, { type: "success", duration: 6000 });
+          } else {
+            toast(`📲 Medication list updated by your ${data.lastUpdatedBy === "caregiver" ? "caregiver" : "patient"}.`, { type: "info", duration: 5000 });
+          }
         }
         this.dispatchEvent(new CustomEvent("remote-update", { detail: data }));
       } else {
@@ -225,6 +230,7 @@ class SyncService extends EventTarget {
           this.dispatchEvent(new CustomEvent("remote-update", { detail: data }));
         }
       }
+      initialSnapshot = false;
       this.status = "connected";
       this._emit();
     }, (err) => {

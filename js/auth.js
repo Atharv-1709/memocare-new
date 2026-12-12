@@ -365,9 +365,20 @@ export function setupAuthUI(onProfileChange) {
         event.target.textContent = input.type === "password" ? t("auth.show") : t("auth.hide");
       }
       if (action === "login") {
-        await auth.signInEmail(document.getElementById("auth-email").value, document.getElementById("auth-password").value);
-        store.update((data) => { data.profile.role = document.getElementById("guest-role")?.value === "caregiver" ? "caregiver" : "patient"; });
+        const role = document.getElementById("guest-role")?.value === "caregiver" ? "caregiver" : selectedRole;
+        const user = await auth.signInEmail(document.getElementById("auth-email").value, document.getElementById("auth-password").value);
+        store.update((data) => {
+          data.profile.role = role;
+          data.profile.authMode = "firebase";
+          data.profile.consentAcceptedAt ||= new Date().toISOString();
+          const fallbackName = user?.displayName || user?.email?.split("@")[0] || (role === "caregiver" ? "Caregiver" : "Patient");
+          data.profile.name ||= fallbackName;
+          if (role === "caregiver") data.profile.caregiverName ||= data.profile.name;
+          else data.profile.patientName ||= data.profile.name;
+          data.settings.simplified = role === "patient";
+        });
         dialog.close();
+        onProfileChange?.();
       }
       if (action === "signup") {
         saveOnboardingExtras();
@@ -379,12 +390,24 @@ export function setupAuthUI(onProfileChange) {
           language: document.getElementById("guest-language").value
         });
         dialog.close();
+        onProfileChange?.();
       }
       if (action === "google") {
         saveOnboardingExtras();
-        await auth.signInGoogle();
-        store.update((data) => { data.profile.role = document.getElementById("guest-role")?.value === "caregiver" || selectedRole === "caregiver" ? "caregiver" : "patient"; });
+        const role = document.getElementById("guest-role")?.value === "caregiver" || selectedRole === "caregiver" ? "caregiver" : "patient";
+        const user = await auth.signInGoogle();
+        store.update((data) => {
+          data.profile.role = role;
+          data.profile.authMode = "firebase";
+          data.profile.consentAcceptedAt ||= new Date().toISOString();
+          const fallbackName = user?.displayName || user?.email?.split("@")[0] || (role === "caregiver" ? "Caregiver" : "Patient");
+          data.profile.name ||= fallbackName;
+          if (role === "caregiver") data.profile.caregiverName ||= data.profile.name;
+          else data.profile.patientName ||= data.profile.name;
+          data.settings.simplified = role === "patient";
+        });
         dialog.close();
+        onProfileChange?.();
       }
       if (action === "reset") {
         const email = document.getElementById("auth-email").value;
@@ -397,9 +420,18 @@ export function setupAuthUI(onProfileChange) {
         toast("Verification code sent.");
       }
       if (action === "confirm-code") {
-        await auth.confirmPhoneCode(document.getElementById("auth-code").value);
-        store.update((data) => { data.profile.role = selectedRole; });
+        const user = await auth.confirmPhoneCode(document.getElementById("auth-code").value);
+        store.update((data) => {
+          data.profile.role = selectedRole;
+          data.profile.authMode = "firebase";
+          data.profile.consentAcceptedAt ||= new Date().toISOString();
+          data.profile.name ||= user?.phoneNumber || (selectedRole === "caregiver" ? "Caregiver" : "Patient");
+          if (selectedRole === "caregiver") data.profile.caregiverName ||= data.profile.name;
+          else data.profile.patientName ||= data.profile.name;
+          data.settings.simplified = selectedRole === "patient";
+        });
         dialog.close();
+        onProfileChange?.();
       }
     } catch (error) {
       toast(error.message || "Authentication failed.", { type: "error", duration: 7000 });
