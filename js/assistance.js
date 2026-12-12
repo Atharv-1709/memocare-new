@@ -241,7 +241,7 @@ export function memoriesPage() {
     <section class="page-section">
       <div class="page-intro">
         <div><p class="eyebrow">Personal journal</p><h2>${t("memories.title")}</h2><p>Save moments with dates, people, places, moods, photos, or dictated text.</p></div>
-        <div class="page-actions"><button class="button button-primary" type="button" data-memory-action="add">${t("memories.add")}</button><a class="button button-secondary" href="./games.html">Memory games</a></div>
+        <div class="page-actions"><button class="button button-primary" type="button" data-memory-action="add">${t("memories.add")}</button><button class="button button-secondary" type="button" data-route-action="games">Memory games</button></div>
       </div>
       <div class="card">
         <div class="field"><label for="memory-search">Search memories</label><input id="memory-search" type="search" placeholder="Search titles, people, places, or text"></div>
@@ -425,7 +425,9 @@ export function caregiverPage() {
       <div class="page-intro"><div><p class="eyebrow">Privacy-conscious summary</p><h2>${t("caregiver.title")}</h2><p>The patient controls each visible category. Use the room link below to sync with the patient's device.</p></div></div>
       ${syncLinked
         ? `<div class="banner banner-success"><strong>&#128279; Live link active${patientLabel}</strong><br>Syncing with room <code>${escapeHtml(roomId)}</code>. Medications and dose history are shared in real time.</div>`
-        : `<div class="banner banner-warning"><strong>Not linked to a patient</strong><br>${sync.configured ? 'Generate a room code and share it with the patient to begin real-time sync.' : 'Add your Firebase config to <code>config/auth-config.js</code> to enable real-time linking.'}</div>`
+        : (sync.roomActive
+          ? `<div class="banner banner-warning"><strong>Waiting for patient to join</strong><br>Room code <code>${escapeHtml(roomId)}</code> is ready. Share this code with the patient — status will switch to Linked once they join.</div>`
+          : `<div class="banner banner-warning"><strong>Not linked to a patient</strong><br>${sync.configured ? 'Generate a room code and share it with the patient to begin real-time sync.' : 'Add your Firebase config to <code>config/auth-config.js</code> to enable real-time linking.'}</div>`)
       }
       <div class="summary-row">
         <div class="summary-item"><strong>${adherence.rate}%</strong><span>7-day adherence</span></div>
@@ -482,9 +484,10 @@ export function syncLinkCardMarkup(role = "caregiver") {
   const roomId = store.data.profile.linkedRoomId;
   const syncStatus = sync.status;
   const syncLinked = sync.linked;
+  const hasActiveRoom = sync.roomActive || Boolean(roomId);
   const syncStatusPill = syncLinked
     ? "status-success"
-    : (syncStatus === "connecting" ? "status-warning" : "status-info");
+    : ((syncStatus === "connecting" || hasActiveRoom) ? "status-warning" : "status-info");
   const isPatient = role === "patient";
 
   return `
@@ -497,31 +500,35 @@ export function syncLinkCardMarkup(role = "caregiver") {
         <span class="status-pill ${syncStatusPill}">${escapeHtml(sync.statusLabel())}</span>
       </div>
       ${sync.configured ? `
-        ${syncLinked ? `
+        ${hasActiveRoom ? `
           <div class="form-grid">
             <div class="field field-full">
-              <label><strong>Active Room Code:</strong></label>
+              <label><strong>${syncLinked ? "Active Room Code:" : "Share This Room Code:"}</strong></label>
               <div style="display:flex;flex-wrap:wrap;gap:.6rem;align-items:center;margin-top:.25rem">
                 <input id="sync-room-display" type="text" value="${escapeHtml(roomId)}" readonly style="font-family:monospace;font-size:1.35rem;font-weight:800;letter-spacing:.2em;max-width:11rem;text-align:center;padding:.5rem;border-radius:12px;background:var(--surface-strong);border:2px solid var(--primary)">
                 <button class="button button-secondary button-small" type="button" data-sync-action="copy-code">&#128203; Copy Code</button>
               </div>
-              <p style="margin-top:.6rem;color:var(--success);font-weight:600">&#10004; Linked and active. Emergency alarms and "I'm lost" alerts will immediately notify the ${isPatient ? "caregiver" : "patient"}.</p>
+              ${syncLinked
+                ? `<p style="margin-top:.6rem;color:var(--success);font-weight:600">&#10004; Linked and active. Emergency alarms and "I'm lost" alerts will immediately notify the ${isPatient ? "caregiver" : "patient"}.</p>`
+                : `<p style="margin-top:.6rem;color:var(--warning);font-weight:600">⏳ Not linked yet. Waiting for your ${isPatient ? "caregiver" : "patient"} to enter code <code>${escapeHtml(roomId)}</code> and join.</p>`}
             </div>
           </div>
           <div class="row-actions" style="margin-top:.5rem">
             ${!isPatient ? `<button class="button button-primary button-small" type="button" data-sync-action="enable-push">🔔 Enable iPhone / Lock Screen Push (${(store.data.caregiverPushSubscriptions || []).length} device)</button>` : ""}
-            ${!isPatient ? `<button class="button button-ghost button-small" type="button" data-sync-action="leave">Disconnect Room</button>` : ""}
+            ${(!isPatient || !syncLinked) ? `<button class="button button-ghost button-small" type="button" data-sync-action="leave">${syncLinked ? "Disconnect Room" : "Cancel Code"}</button>` : ""}
           </div>
-          ${isPatient ? `<p class="help-text" style="margin-top:0.5rem">Connected to your caregiver’s room. Only your caregiver can disconnect this link.</p>` : `<p class="help-text" style="margin-top:0.5rem"><strong>No App Store download needed:</strong> On iPhone, open MemoCare in Safari → tap <em>Share → Add to Home Screen</em> → open from Home Screen → tap <em>Enable iPhone / Lock Screen Push</em>.</p>`}
+          ${isPatient
+            ? `<p class="help-text" style="margin-top:0.5rem">${syncLinked ? "Connected to your caregiver’s room. Only your caregiver can disconnect this link." : "Share this code with your caregiver so they can join and link to you."}</p>`
+            : `<p class="help-text" style="margin-top:0.5rem"><strong>No App Store download needed:</strong> On iPhone, open MemoCare in Safari → tap <em>Share → Add to Home Screen</em> → open from Home Screen → tap <em>Enable iPhone / Lock Screen Push</em>.</p>`}
         ` : `
           <div class="form-grid" style="margin-top:.5rem">
             <div class="field field-full">
-              <label for="sync-join-input" style="font-size:1.05rem;font-weight:700">Enter 6-Character Room Code</label>
-              <p style="margin:0 0 .5rem;color:var(--text-muted);font-size:.9rem">${isPatient ? "Enter the 6-character code from your caregiver to connect." : "Enter an existing room code to join, or generate a new one to share with the patient."}</p>
+              <label for="sync-join-input" style="font-size:1.05rem;font-weight:700">Enter or Create a 6-Character Room Code</label>
+              <p style="margin:0 0 .5rem;color:var(--text-muted);font-size:.9rem">Enter an existing 6-character code to join, or generate a new code to share with your ${isPatient ? "caregiver" : "patient"}.</p>
               <div style="display:flex;flex-wrap:wrap;gap:.65rem;align-items:center">
                 <input id="sync-join-input" type="text" maxlength="6" placeholder="e.g. ABC123" style="text-transform:uppercase;letter-spacing:.2em;font-family:monospace;font-size:1.25rem;font-weight:800;max-width:12rem;text-align:center;padding:.65rem;border-radius:14px">
                 <button class="button button-primary" type="button" data-sync-action="join">&#128279; Join Room</button>
-                ${!isPatient ? `<button class="button button-secondary" type="button" data-sync-action="create">&#10010; Generate New Code</button>` : ""}
+                <button class="button button-secondary" type="button" data-sync-action="create">&#10010; Generate New Code</button>
               </div>
             </div>
           </div>
@@ -923,10 +930,6 @@ export async function handleAssistanceAction(target, helpers) {
   // ── Sync / room-code actions ──────────────────────────────────────────────
   const syncAction = target.closest("[data-sync-action]")?.dataset.syncAction;
   if (syncAction === "create") {
-    if (!isCaregiver) {
-      toast("Ask your caregiver for a 6-character room code to join.", { type: "info" });
-      return true;
-    }
     helpers.confirm({
       title: "Confirm patient-caregiver link",
       message: "A caregiver will be able to see selected care information, reminders, check-ins, alerts and emergency-related details for this patient. Only continue if the patient has agreed, or if you have appropriate legal authority to support them.",
@@ -935,7 +938,7 @@ export async function handleAssistanceAction(target, helpers) {
       async onConfirm() {
         try {
           const roomId = await sync.createRoom();
-          toast(`Room created! Code: ${roomId}. Share it with the patient.`, { duration: 10000 });
+          toast(`Room created! Code: ${roomId}. Share it to link devices.`, { duration: 10000 });
           helpers.refresh();
         } catch (error) {
           toast(error.message || "This account could not be linked. Check the invite and try again.", { type: "error", duration: 8000 });
@@ -1009,7 +1012,7 @@ export async function handleAssistanceAction(target, helpers) {
     return true;
   }
   if (syncAction === "leave") {
-    if (!isCaregiver) {
+    if (!isCaregiver && sync.linked) {
       toast("Only your caregiver can disconnect from a linked room.", { type: "info" });
       return true;
     }

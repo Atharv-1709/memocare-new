@@ -213,6 +213,7 @@
   isolation: isolate;
 }
 #safe-map.leaflet-container { z-index: 0; background: #dce8ef; }
+#safe-map.leaflet-container img { max-width: none !important; max-height: none !important; }
 .map-state { display: grid; min-height: 440px; place-items: center; padding: 2rem; text-align: center; }
 
 .emergency-layout { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.5rem; align-items: stretch; }

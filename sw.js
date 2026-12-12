@@ -1,4 +1,4 @@
-const CACHE_VERSION = "memocare-shell-v21";
+const CACHE_VERSION = "memocare-shell-v25";
 const APP_SHELL = [
   "./",
   "./index.html",

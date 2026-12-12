@@ -21,7 +21,7 @@ const FIRESTORE_VERSION = "10.14.1";
 const FIRESTORE_URL = `https://www.gstatic.com/firebasejs/${FIRESTORE_VERSION}/firebase-firestore.js`;
 const APP_URL = `https://www.gstatic.com/firebasejs/${FIRESTORE_VERSION}/firebase-app.js`;
 
-const SYNCED_FIELDS = ["medications", "doseHistory", "appointments", "reminders", "voicePrompts", "mealLogs", "softSignals", "caregiverPushSubscriptions"];
+const SYNCED_FIELDS = ["medications", "doseHistory", "appointments", "reminders", "safePlaces", "voicePrompts", "mealLogs", "softSignals", "caregiverPushSubscriptions"];
 
 function generateRoomId() {
   const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
@@ -38,6 +38,7 @@ class SyncService extends EventTarget {
     this.alertsUnsubscribe = null;
     this._seenAlertIds = new Set();
     this.status = "idle"; // idle | connecting | connected | error | no-config
+    this.peerLinked = false;
     this._remoteUpdateCallback = null;
     this._ignoreNextSnapshot = false;
   }
@@ -46,8 +47,12 @@ class SyncService extends EventTarget {
     return Boolean(firebaseConfig);
   }
 
-  get linked() {
+  get roomActive() {
     return this.status === "connected" && Boolean(this.roomId);
+  }
+
+  get linked() {
+    return this.roomActive && this.peerLinked;
   }
 
   async _init() {
@@ -93,12 +98,15 @@ class SyncService extends EventTarget {
     await this.api.setDoc(ref, {
       roomId,
       createdAt: new Date().toISOString(),
-      patientName: patientName || (role === "patient" ? "Patient" : ""),
-      caregiverName: caregiverName || (role === "caregiver" ? "Caregiver" : ""),
+      patientName: role === "patient" ? (patientName || "Patient") : "",
+      caregiverName: role === "caregiver" ? (caregiverName || "Caregiver") : "",
+      patientConnected: role === "patient",
+      caregiverConnected: role === "caregiver",
       medications: store.data.medications,
       doseHistory: store.data.doseHistory.slice(-100),
       appointments: store.data.appointments,
       reminders: store.data.reminders,
+      safePlaces: store.data.safePlaces,
       voicePrompts: store.data.voicePrompts,
       mealLogs: store.data.mealLogs.slice(-60),
       softSignals: store.data.softSignals.slice(-30),
@@ -110,6 +118,7 @@ class SyncService extends EventTarget {
       lastUpdatedAt: new Date().toISOString()
     });
 
+    this.peerLinked = false;
     store.update((data) => { data.profile.linkedRoomId = roomId; });
     await this._subscribe(roomId);
     return roomId;
@@ -132,18 +141,25 @@ class SyncService extends EventTarget {
     const snap = await this.api.getDoc(ref);
     if (!snap.exists()) throw new Error("This account could not be linked. Check the invite and try again.");
 
-    // Update name fields for this role
+    // Update name and connection state for this role
     const role = store.data.profile.role;
     const myName = (role === "caregiver" ? store.data.profile.caregiverName : store.data.profile.patientName) || store.data.profile.name || role;
+    const roomData = snap.data();
+    const otherRole = role === "caregiver" ? "patient" : "caregiver";
+    const otherAlreadyPresent = Boolean(roomData[`${otherRole}Connected`] || roomData[`${otherRole}Name`]);
+
     await this.api.updateDoc(ref, {
-      [`${role}Name`]: myName
+      [`${role}Name`]: myName,
+      [`${role}Connected`]: true,
+      lastUpdatedBy: role,
+      lastUpdatedAt: new Date().toISOString()
     });
 
+    this.peerLinked = otherAlreadyPresent;
     store.update((data) => { data.profile.linkedRoomId = clean; });
     await this._subscribe(clean);
 
     // Pull existing data from room into local store
-    const roomData = snap.data();
     this._applyRemoteData(roomData);
     if (role === "caregiver" && (store.data.caregiverPushSubscriptions || []).length > 0) {
       await this.push();
@@ -180,14 +196,32 @@ class SyncService extends EventTarget {
         return;
       }
       const data = snap.data();
-      // Only apply full data if the last update was from the OTHER role
       const myRole = store.data.profile.role;
+      const otherRole = myRole === "caregiver" ? "patient" : "caregiver";
+      const bothConnected = Boolean(
+        (data.patientConnected && data.caregiverConnected) ||
+        (data.patientName && data.caregiverName) ||
+        data[`${otherRole}Connected`]
+      );
+      const justLinked = bothConnected && !this.peerLinked;
+      this.peerLinked = bothConnected;
+
+      // Only apply full data if the last update was from the OTHER role
       if (data.lastUpdatedBy && data.lastUpdatedBy !== myRole) {
         this._applyRemoteData(data);
-        toast(`📲 Medication list updated by your ${data.lastUpdatedBy === "caregiver" ? "caregiver" : "patient"}.`, { type: "info", duration: 5000 });
+        if (justLinked) {
+          toast(`🔗 ${otherRole === "caregiver" ? "Caregiver" : "Patient"} joined room ${roomId}! You are now linked.`, { type: "success", duration: 6000 });
+        } else {
+          toast(`📲 Medication list updated by your ${data.lastUpdatedBy === "caregiver" ? "caregiver" : "patient"}.`, { type: "info", duration: 5000 });
+        }
         this.dispatchEvent(new CustomEvent("remote-update", { detail: data }));
-      } else if (Array.isArray(data.caregiverPushSubscriptions) && data.caregiverPushSubscriptions.length) {
-        this._mergePushSubscriptions(data.caregiverPushSubscriptions);
+      } else {
+        if (Array.isArray(data.caregiverPushSubscriptions) && data.caregiverPushSubscriptions.length) {
+          this._mergePushSubscriptions(data.caregiverPushSubscriptions);
+        }
+        if (justLinked) {
+          this.dispatchEvent(new CustomEvent("remote-update", { detail: data }));
+        }
       }
       this.status = "connected";
       this._emit();
@@ -343,7 +377,7 @@ class SyncService extends EventTarget {
    * Push synced data to Firestore. Called after local mutations.
    */
   async push() {
-    if (!this.linked || !this.db) return;
+    if (!this.roomActive || !this.db) return;
     const role = store.data.profile.role;
     const myName = (role === "caregiver" ? store.data.profile.caregiverName : store.data.profile.patientName) || store.data.profile.name || role;
     const ref = this.api.doc(this.db, "careRooms", this.roomId);
@@ -354,6 +388,7 @@ class SyncService extends EventTarget {
         doseHistory: store.data.doseHistory.slice(-100),
         appointments: store.data.appointments,
         reminders: store.data.reminders,
+        safePlaces: store.data.safePlaces,
         voicePrompts: store.data.voicePrompts,
         mealLogs: store.data.mealLogs.slice(-60),
         softSignals: store.data.softSignals.slice(-30),
@@ -388,16 +423,20 @@ class SyncService extends EventTarget {
     }
     this._seenAlertIds.clear();
     this.roomId = null;
+    this.peerLinked = false;
     this.status = "idle";
     store.update((data) => { data.profile.linkedRoomId = ""; });
     this._emit();
   }
 
   _emit() {
-    this.dispatchEvent(new CustomEvent("status-change", { detail: { status: this.status, roomId: this.roomId } }));
+    this.dispatchEvent(new CustomEvent("status-change", { detail: { status: this.status, roomId: this.roomId, linked: this.linked } }));
   }
 
   statusLabel() {
+    if (this.status === "connected" && !this.peerLinked) {
+      return store.data.profile.role === "patient" ? "Waiting for caregiver…" : "Waiting for patient…";
+    }
     const labels = {
       idle: "Not linked",
       connecting: "Connecting…",

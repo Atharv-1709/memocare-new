@@ -2,6 +2,7 @@ import { store } from "./storage.js";
 import { escapeHtml, uid } from "./utils.js";
 import { toast } from "./notifications.js";
 import { t } from "./i18n.js";
+import { sync } from "./sync.js";
 import { alarms, deliverCaregiverAlert, offerCaregiverHandoff } from "./alerts.js";
 
 const LEAFLET_VERSION = "1.9.4";
@@ -53,6 +54,7 @@ class MapService extends EventTarget {
     this.watchId = null;
     this.state = "idle";
     this.containerId = "";
+    this._initSeq = 0;
   }
 
   emit(state, detail = {}) {
@@ -69,26 +71,46 @@ class MapService extends EventTarget {
     return globalThis.L;
   }
 
+  _destroyMap() {
+    this.resizeObserver?.disconnect();
+    this.resizeObserver = null;
+    if (this.map) {
+      try { this.map.remove(); } catch { /* container may already be detached */ }
+    }
+    this.map = null;
+    this.userMarker = null;
+    this.placeMarkers = [];
+    this.zoneCircle = null;
+  }
+
   async init(containerId = "safe-map") {
+    const seq = ++this._initSeq;
     this.containerId = containerId;
     const container = document.getElementById(containerId);
     if (!container) return;
     this.emit("loading");
     try {
       const L = await this.loadLeaflet();
-      if (!document.getElementById(containerId)) return;
-      this.map?.remove();
-      container.classList.remove("map-state");
-      container.innerHTML = "";
-      this.map = L.map(containerId, { zoomControl: true }).setView([28.6139, 77.2090], 11);
+      if (seq !== this._initSeq) return;
+      const freshContainer = document.getElementById(containerId);
+      if (!freshContainer) return;
+      this._destroyMap();
+      if (freshContainer._leaflet_id) {
+        delete freshContainer._leaflet_id;
+      }
+      freshContainer.classList.remove("map-state");
+      freshContainer.innerHTML = "";
+      this.map = L.map(freshContainer, { zoomControl: true }).setView([28.6139, 77.2090], 11);
       const primaryTiles = L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
         maxZoom: 19,
         attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
       }).addTo(this.map);
       let tileErrors = 0;
+      let switchedTiles = false;
       primaryTiles.on("tileerror", () => {
         tileErrors += 1;
-        if (tileErrors !== 4 || !this.map) return;
+        if (switchedTiles || tileErrors < 3 || !this.map) return;
+        switchedTiles = true;
         primaryTiles.remove();
         L.tileLayer("https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png", {
           maxZoom: 20,
@@ -100,19 +122,41 @@ class MapService extends EventTarget {
       this.renderPlaces();
       this.renderSafetyZone();
       this.showPosition();
+      this.fitInitialView();
       this.evaluateSafetyZone();
       this.emit("ready");
-      this.resizeObserver?.disconnect();
       if ("ResizeObserver" in window) {
         this.resizeObserver = new ResizeObserver(() => this.map?.invalidateSize({ pan: false }));
-        this.resizeObserver.observe(container);
+        this.resizeObserver.observe(freshContainer);
       }
       requestAnimationFrame(() => this.map?.invalidateSize({ pan: false }));
       setTimeout(() => this.map?.invalidateSize({ pan: false }), 250);
       setTimeout(() => this.map?.invalidateSize({ pan: false }), 1000);
     } catch (error) {
+      if (seq !== this._initSeq) return;
       console.error("MemoCare map load:", error);
       this.emit("error", { message: "The online map could not load. Saved addresses are still available." });
+    }
+  }
+
+  fitInitialView() {
+    if (!this.map || !globalThis.L) return;
+    if (this.position) {
+      this.map.setView([this.position.lat, this.position.lng], 15);
+      return;
+    }
+    const home = this.homePlace();
+    if (home) {
+      this.map.setView([Number(home.lat), Number(home.lng)], 15);
+      return;
+    }
+    if (this.placeMarkers.length === 1) {
+      this.map.setView(this.placeMarkers[0].getLatLng(), 15);
+      return;
+    }
+    if (this.placeMarkers.length > 1) {
+      const group = globalThis.L.featureGroup(this.placeMarkers);
+      this.map.fitBounds(group.getBounds(), { padding: [36, 36], maxZoom: 15 });
     }
   }
 
@@ -151,7 +195,6 @@ class MapService extends EventTarget {
   }
 
   async evaluateSafetyZone() {
-    if (!store.data.settings.continuousLocation) return;
     const distance = this.distanceFromHome();
     if (distance === null) return;
     const outside = distance > store.data.settings.safetyRadiusMeters;
@@ -162,6 +205,7 @@ class MapService extends EventTarget {
         ? `Outside safety zone · about ${Math.round(distance)} m from Home. Follow Directions home.`
         : `Inside safety zone · about ${Math.round(distance)} m from Home.`;
     }
+    if (!store.data.settings.continuousLocation) return;
     if (outside && !this.outsideZone) {
       this.outsideZone = true;
       alarms.ring({ id: "safety-zone", title: "Safety-zone alert", body: "You are outside the saved safety zone. Open directions home." }).catch(() => {});
@@ -273,6 +317,8 @@ class MapService extends EventTarget {
       else data.safePlaces.push(normalized);
     });
     this.renderPlaces();
+    this.renderSafetyZone();
+    sync.push();
     return normalized;
   }
 
@@ -291,14 +337,9 @@ class MapService extends EventTarget {
   }
 
   cleanup() {
+    this._initSeq += 1;
     this.enableContinuous(false);
-    this.map?.remove();
-    this.map = null;
-    this.userMarker = null;
-    this.placeMarkers = [];
-    this.zoneCircle = null;
-    this.resizeObserver?.disconnect();
-    this.resizeObserver = null;
+    this._destroyMap();
   }
 }
 
@@ -357,11 +398,13 @@ export function placeForm(place = {}) {
 
 function placeCard(place) {
   const isPatient = store.data.profile.role === "patient";
+  const hasCoords = Number.isFinite(Number(place.lat)) && Number.isFinite(Number(place.lng)) && place.lat !== null && place.lng !== null && place.lat !== "" && place.lng !== "";
   return `
     <article class="card">
       <div class="card-header"><div><span class="status-pill status-info">${escapeHtml(place.type)}</span><h3>${escapeHtml(place.name)}</h3></div></div>
       <p>${escapeHtml(place.address)}</p>
       <div class="row-actions">
+        ${hasCoords ? `<button class="button button-secondary button-small" type="button" data-place-action="focus" data-place-id="${place.id}">Show on map</button>` : ""}
         <a class="button button-primary button-small" href="${maps.directionsUrl(place)}" target="_blank" rel="noopener">Directions</a>
         ${place.phone ? `<a class="button button-secondary button-small" href="tel:${escapeHtml(place.phone)}">Call</a>` : ""}
         ${!isPatient ? `
@@ -416,6 +459,22 @@ export async function handleMapAction(target, helpers) {
   }
   if (action === "retry-map") {
     await maps.init("safe-map");
+    return true;
+  }
+  if (action === "focus") {
+    const id = target.closest("[data-place-id]")?.dataset.placeId;
+    const place = store.data.safePlaces.find((item) => item.id === id);
+    if (place && maps.map && Number.isFinite(Number(place.lat)) && Number.isFinite(Number(place.lng))) {
+      const targetLat = Number(place.lat);
+      const targetLng = Number(place.lng);
+      maps.map.setView([targetLat, targetLng], 16);
+      const marker = maps.placeMarkers.find((m) => {
+        const ll = m.getLatLng?.();
+        return ll && Math.abs(ll.lat - targetLat) < 1e-6 && Math.abs(ll.lng - targetLng) < 1e-6;
+      });
+      marker?.openPopup?.();
+      document.getElementById("safe-map")?.scrollIntoView({ behavior: "smooth", block: "center" });
+    }
     return true;
   }
   if (action === "share") {
@@ -477,6 +536,7 @@ export async function handleMapAction(target, helpers) {
       dangerous: true,
       onConfirm() {
         store.update((data) => { data.safePlaces = data.safePlaces.filter((item) => item.id !== id); });
+        sync.push();
         helpers.refresh();
       }
     });

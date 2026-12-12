@@ -21,6 +21,7 @@ import {
   handleAssistanceAction,
   memoriesPage,
   peoplePage,
+  syncLinkCardMarkup,
   todayPage
 } from "./assistance.js";
 import { handleMapAction, maps, placesPage } from "./maps.js";
@@ -522,6 +523,7 @@ function settingsPage() {
             <button class="button button-secondary" type="button" data-settings-action="save-alert-endpoint">Save alert delivery setting</button>
           </article>
         ` : ""}
+        <div class="span-12">${syncLinkCardMarkup(profile.role)}</div>
       </div>
       ${trustSectionMarkup()}
     </section>
@@ -1176,6 +1178,7 @@ function showCaregiverEmergencyOverlay(alert) {
             📞 Call Emergency Contact (${escapeHtml(contact.name || contact.phone)})
           </a>
         ` : ""}
+        <div class="span-12">${syncLinkCardMarkup(profile.role)}</div>
       </div>
     </div>
   `;
