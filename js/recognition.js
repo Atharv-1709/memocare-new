@@ -2,7 +2,10 @@ import { store } from "./storage.js";
 import { escapeHtml } from "./utils.js";
 import { toast } from "./notifications.js";
 
-const FACE_API_URL = "https://unpkg.com/face-api.js@0.22.2/dist/face-api.min.js";
+const FACE_API_URLS = [
+  "https://cdn.jsdelivr.net/npm/face-api.js@0.22.2/dist/face-api.min.js",
+  "https://unpkg.com/face-api.js@0.22.2/dist/face-api.min.js"
+];
 const MODEL_URL = "./models";
 
 class FaceRecognitionService {
@@ -13,6 +16,8 @@ class FaceRecognitionService {
     this.lastRun = 0;
     this.matcher = null;
     this.loading = null;
+    this.modelsPromise = null;
+    this._startSeq = 0;
   }
 
   status(message, type = "info") {
@@ -23,33 +28,63 @@ class FaceRecognitionService {
     }
   }
 
-  async load() {
-    if (globalThis.faceapi) return globalThis.faceapi;
-    if (this.loading) return this.loading;
-    this.loading = new Promise((resolve, reject) => {
+  _loadScript(src) {
+    return new Promise((resolve, reject) => {
       const script = document.createElement("script");
-      script.src = FACE_API_URL;
+      script.src = src;
+      script.async = true;
       script.crossOrigin = "anonymous";
-      script.onload = () => resolve(globalThis.faceapi);
+      script.onload = () => (globalThis.faceapi ? resolve(globalThis.faceapi) : reject(new Error("face-api missing")));
       script.onerror = () => {
         script.remove();
-        this.loading = null;
-        reject(new Error("Face recognition library could not load. Check the internet connection and retry."));
+        reject(new Error(`Could not load ${src}`));
       };
       document.head.append(script);
     });
+  }
+
+  async load() {
+    if (globalThis.faceapi) return globalThis.faceapi;
+    if (this.loading) return this.loading;
+    this.loading = (async () => {
+      for (const url of FACE_API_URLS) {
+        try {
+          return await this._loadScript(url);
+        } catch {
+          // Try fallback CDN
+        }
+      }
+      this.loading = null;
+      throw new Error("Face recognition library could not load. Check the internet connection and retry.");
+    })();
     return this.loading;
   }
 
-  async loadModels() {
+  async loadModels({ quiet = false } = {}) {
     const faceapi = await this.load();
-    this.status("Loading face-recognition models…");
-    await Promise.all([
+    const alreadyLoaded = Boolean(
+      faceapi.nets?.tinyFaceDetector?.isLoaded &&
+      faceapi.nets?.faceLandmark68Net?.isLoaded &&
+      faceapi.nets?.faceRecognitionNet?.isLoaded
+    );
+    if (alreadyLoaded) return faceapi;
+    if (this.modelsPromise) return this.modelsPromise;
+    if (!quiet) this.status("Loading face-recognition models…");
+    this.modelsPromise = Promise.all([
       faceapi.nets.tinyFaceDetector.loadFromUri(MODEL_URL),
       faceapi.nets.faceLandmark68Net.loadFromUri(MODEL_URL),
       faceapi.nets.faceRecognitionNet.loadFromUri(MODEL_URL)
-    ]);
-    return faceapi;
+    ]).then(() => faceapi).catch((err) => {
+      this.modelsPromise = null;
+      throw err;
+    });
+    return this.modelsPromise;
+  }
+
+  preload() {
+    const hasEnrolled = store.data.people.some((person) => person.faceDescriptor?.length === 128);
+    if (!hasEnrolled) return;
+    this.loadModels({ quiet: true }).catch(() => { });
   }
 
   async descriptorFromPhoto(photo) {
@@ -82,15 +117,57 @@ class FaceRecognitionService {
 
   async start() {
     this.stop();
-    const faceapi = await this.loadModels();
-    this.buildMatcher(faceapi);
+    const seq = ++this._startSeq;
+    const enrolled = store.data.people.filter((person) => person.faceDescriptor?.length === 128);
+    if (!enrolled.length) throw new Error("Enroll at least one important person with a clear photo first.");
     if (!navigator.mediaDevices?.getUserMedia) throw new Error("Camera access is not supported in this browser.");
-    this.status("Requesting camera permission…");
-    this.stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user", width: { ideal: 720 }, height: { ideal: 540 } }, audio: false });
+
+    this.status("Starting camera and preparing face models…");
+    const modelsTask = this.loadModels({ quiet: true });
+    const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user", width: { ideal: 640 }, height: { ideal: 480 } }, audio: false });
+    if (seq !== this._startSeq) {
+      for (const track of stream.getTracks()) track.stop();
+      return;
+    }
     const video = document.getElementById("face-video");
-    if (!video) { this.stop(); return; }
-    video.srcObject = this.stream;
-    await video.play();
+    if (!video) {
+      for (const track of stream.getTracks()) track.stop();
+      this.stop();
+      return;
+    }
+    this.stream = stream;
+    if (video.srcObject !== stream) {
+      video.srcObject = stream;
+    }
+    if (video.readyState < 1) {
+      await new Promise((resolve) => {
+        const onReady = () => {
+          video.removeEventListener("loadedmetadata", onReady);
+          resolve();
+        };
+        video.addEventListener("loadedmetadata", onReady, { once: true });
+        setTimeout(onReady, 1500);
+      });
+    }
+    if (seq !== this._startSeq || !video.isConnected) {
+      this.stop();
+      return;
+    }
+    try {
+      await video.play();
+    } catch (err) {
+      if (seq !== this._startSeq || err?.name === "AbortError") return;
+      throw err;
+    }
+    if (seq !== this._startSeq) {
+      this.stop();
+      return;
+    }
+
+    this.status("Camera ready. Loading face-recognition models…", "info");
+    const faceapi = await modelsTask;
+    if (seq !== this._startSeq) return;
+    this.buildMatcher(faceapi);
     this.running = true;
     this.status("Camera ready. Look toward the camera.", "success");
     this.loop();
@@ -99,14 +176,14 @@ class FaceRecognitionService {
   async loop(timestamp = 0) {
     if (!this.running) return;
     this.frame = requestAnimationFrame((next) => this.loop(next));
-    if (timestamp - this.lastRun < 500) return;
+    if (timestamp - this.lastRun < 450) return;
     this.lastRun = timestamp;
     const video = document.getElementById("face-video");
     const canvas = document.getElementById("face-overlay");
     if (!video || !canvas || video.readyState < 2) return;
     try {
       const faceapi = globalThis.faceapi;
-      const result = await faceapi.detectSingleFace(video, new faceapi.TinyFaceDetectorOptions({ inputSize: 320, scoreThreshold: 0.5 }))
+      const result = await faceapi.detectSingleFace(video, new faceapi.TinyFaceDetectorOptions({ inputSize: 224, scoreThreshold: 0.5 }))
         .withFaceLandmarks().withFaceDescriptor();
       const width = video.clientWidth || video.videoWidth;
       const height = video.clientHeight || video.videoHeight;
@@ -138,13 +215,17 @@ class FaceRecognitionService {
   }
 
   stop() {
+    this._startSeq += 1;
     this.running = false;
     cancelAnimationFrame(this.frame);
     this.frame = 0;
     for (const track of this.stream?.getTracks?.() || []) track.stop();
     this.stream = null;
     const video = document.getElementById("face-video");
-    if (video) video.srcObject = null;
+    if (video) {
+      try { video.pause(); } catch { /* ignore */ }
+      if (video.srcObject) video.srcObject = null;
+    }
   }
 }
 
@@ -183,7 +264,14 @@ export async function handleFaceAction(target, helpers) {
     return true;
   }
   try {
-    if (control.dataset.faceAction === "start") await faceRecognition.start();
+    if (control.dataset.faceAction === "start") {
+      control.disabled = true;
+      try {
+        await faceRecognition.start();
+      } finally {
+        if (control.isConnected) control.disabled = false;
+      }
+    }
     if (control.dataset.faceAction === "stop") { faceRecognition.stop(); faceRecognition.status("Camera stopped."); }
     if (control.dataset.faceAction === "enroll") {
       faceRecognition.stop();

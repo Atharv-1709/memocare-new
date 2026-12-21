@@ -611,6 +611,7 @@ function renderRoute(route = currentRoute()) {
   updateOrientation();
   main.focus({ preventScroll: true });
   if (route === "places") maps.init("safe-map");
+  if (route === "recognition") faceRecognition.preload();
   if (route === "emergency" && store.data.profile.role === "patient") {
     notifyEmergencyHelpOpened();
   }
@@ -1323,6 +1324,7 @@ function setupCaregiverAlertsListener() {
   });
 
   sync.addEventListener("remote-update", () => {
+    if (activeRoute === "recognition" && (faceRecognition.running || faceRecognition.stream)) return;
     renderRoute(activeRoute);
   });
 
