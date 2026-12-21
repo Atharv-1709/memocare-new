@@ -355,6 +355,15 @@ class SyncService extends EventTarget {
         },
         settings: {
           ...data.settings,
+          regionEmergencyNumber: typeof roomData.regionalEmergency?.regionEmergencyNumber === "string"
+            ? roomData.regionalEmergency.regionEmergencyNumber
+            : data.settings.regionEmergencyNumber,
+          ambulanceNumber: typeof roomData.regionalEmergency?.ambulanceNumber === "string"
+            ? roomData.regionalEmergency.ambulanceNumber
+            : data.settings.ambulanceNumber,
+          policeNumber: typeof roomData.regionalEmergency?.policeNumber === "string"
+            ? roomData.regionalEmergency.policeNumber
+            : data.settings.policeNumber,
           eveningCalm: roomData.eveningCalm && typeof roomData.eveningCalm === "object"
             ? { ...data.settings.eveningCalm, ...roomData.eveningCalm }
             : data.settings.eveningCalm,
@@ -380,6 +389,9 @@ class SyncService extends EventTarget {
       }
       data.profile.patientName = sanitized.profile.patientName;
       data.profile.caregiverName = sanitized.profile.caregiverName;
+      data.settings.regionEmergencyNumber = sanitized.settings.regionEmergencyNumber;
+      data.settings.ambulanceNumber = sanitized.settings.ambulanceNumber;
+      data.settings.policeNumber = sanitized.settings.policeNumber;
       data.settings.eveningCalm = sanitized.settings.eveningCalm;
       data.settings.caregiverAlerts = sanitized.settings.caregiverAlerts;
       if ("pendingCheckIn" in roomData) {
@@ -410,6 +422,11 @@ class SyncService extends EventTarget {
         checkIns: store.data.checkIns.slice(-50),
         emergencyEvents: store.data.emergencyEvents.slice(-50),
         pendingCheckIn: store.data.pendingCheckIn || null,
+        regionalEmergency: {
+          regionEmergencyNumber: store.data.settings.regionEmergencyNumber || "",
+          ambulanceNumber: store.data.settings.ambulanceNumber || "",
+          policeNumber: store.data.settings.policeNumber || ""
+        },
         eveningCalm: store.data.settings.eveningCalm,
         caregiverAlerts: store.data.settings.caregiverAlerts,
         lastUpdatedBy: role,

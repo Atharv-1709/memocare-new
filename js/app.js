@@ -30,7 +30,7 @@ import { alarms, deliverCaregiverAlert, emergencyContact, offerCaregiverHandoff 
 import { gamesPage, handleGameAction } from "./games.js";
 import { faceRecognition, handleFaceAction, recognitionPage } from "./recognition.js";
 import { aiPage, handleAiAction, setupAiForm } from "./ai.js";
-import { cookiesPage, disclaimerPage, privacyPage, refundPage, termsPage } from "./legal.js";
+import { cookiesPage, disclaimerPage, privacyPage, termsPage } from "./legal.js";
 import {
   askAgainCardMarkup,
   computeNextAction,
@@ -474,7 +474,7 @@ function settingsPage() {
   return `
     <section class="page-section settings-page">
       ${pageIntro("Preferences, data, and safety", t("settings.title"), isCaregiver ? "Control what stays on this device, what may sync after sign-in, and how MemoCare behaves." : "Adjust your language, theme, and accessibility. Caregiver safety settings are managed by your caregiver.")}
-      ${!isCaregiver ? '<div class="banner"><strong>Patient settings</strong><br>Emergency numbers, contacts, data import/deletion, and alert endpoints can only be changed by a caregiver.</div>' : ""}
+      ${!isCaregiver ? '<div class="banner"><strong>Patient settings</strong><br>Family emergency contacts, data import/deletion, and alert endpoints can only be changed by a caregiver.</div>' : ""}
       <div class="dashboard-grid">
         <article class="card span-6">
           <div class="card-header"><div><h3>Profile and language</h3><p class="card-subtitle">${auth.user ? `Signed in as ${escapeHtml(auth.user.email || auth.user.phoneNumber || auth.user.uid)}` : "Guest mode · data stays in this browser"}</p></div></div>
@@ -484,7 +484,6 @@ function settingsPage() {
             <div class="field"><label for="settings-language">${t("settings.language")}</label><select id="settings-language">${languageOptions().map((item) => `<option value="${item.value}" ${profile.language === item.value ? "selected" : ""}>${item.label}</option>`).join("")}</select></div>
             <div class="field"><label for="settings-theme">${t("settings.theme")}</label><select id="settings-theme"><option value="light" ${settings.theme === "light" ? "selected" : ""}>Light</option><option value="dark" ${settings.theme === "dark" ? "selected" : ""}>Dark</option><option value="system" ${settings.theme === "system" ? "selected" : ""}>Use device setting</option></select></div>
             ${isCaregiver ? `
-              <div class="field"><label for="emergency-number">Regional emergency number</label><input id="emergency-number" inputmode="tel" value="${escapeHtml(settings.regionEmergencyNumber)}"><small>Set the correct number for your region. MemoCare does not assume one number worldwide.</small></div>
               <div class="field"><label for="emergency-contact">Emergency contact</label><select id="emergency-contact"><option value="">Not selected</option>${store.data.people.map((person) => `<option value="${escapeHtml(person.id)}" ${profile.emergencyContactId === person.id ? "selected" : ""}>${escapeHtml(person.name)}</option>`).join("")}</select></div>
               <div class="field field-full"><label for="caregiver-message">Friendly caregiver message</label><input id="caregiver-message" maxlength="500" value="${escapeHtml(profile.caregiverMessage)}"></div>
             ` : ""}
@@ -502,6 +501,36 @@ function settingsPage() {
             <div class="setting-row"><span><strong>Read this page</strong><small>Uses the selected language when available.</small></span><button class="button button-secondary button-small" type="button" data-action="speak-page">Read aloud</button></div>
           </div>
           ${speechControlsMarkup()}
+        </article>
+        <article class="card span-12" id="regional-emergency-panel">
+          <div class="card-header">
+            <div>
+              <h3>Regional emergency numbers</h3>
+              <p class="card-subtitle">Enter ambulance, police, or regional emergency helpline numbers. Changes automatically update the Emergency panel and sync to any linked device.</p>
+            </div>
+            <button class="button button-secondary button-small" type="button" data-route-action="emergency">Open Emergency panel →</button>
+          </div>
+          <div class="form-grid">
+            <div class="field">
+              <label for="emergency-number">Regional emergency helpline</label>
+              <input id="emergency-number" type="tel" inputmode="tel" maxlength="30" placeholder="e.g. 112" data-regional-emergency-input="regionEmergencyNumber" value="${escapeHtml(settings.regionEmergencyNumber)}">
+              <small>General emergency helpline (such as 112 in India).</small>
+            </div>
+            <div class="field">
+              <label for="ambulance-number">Ambulance number</label>
+              <input id="ambulance-number" type="tel" inputmode="tel" maxlength="30" placeholder="e.g. 108 or 102" data-regional-emergency-input="ambulanceNumber" value="${escapeHtml(settings.ambulanceNumber)}">
+              <small>Local medical/ambulance dispatch number.</small>
+            </div>
+            <div class="field">
+              <label for="police-number">Police number</label>
+              <input id="police-number" type="tel" inputmode="tel" maxlength="30" placeholder="e.g. 100 or 112" data-regional-emergency-input="policeNumber" value="${escapeHtml(settings.policeNumber)}">
+              <small>Local police helpline number.</small>
+            </div>
+          </div>
+          <div class="row-actions" style="margin-top:0.75rem">
+            <button class="button button-primary" type="button" data-settings-action="save-regional-emergency">Save emergency numbers</button>
+            <button class="button button-secondary" type="button" data-settings-action="fill-india-emergency">Use India numbers (112 / 108 / 100)</button>
+          </div>
         </article>
         <article class="card span-12">
           <div class="card-header"><div><h3>${t("settings.privacy")}</h3><p class="card-subtitle">Your health and memory data is private.</p></div></div>
@@ -561,7 +590,6 @@ const pageFactories = {
   terms: termsPage,
   privacy: privacyPage,
   cookies: cookiesPage,
-  refund: refundPage,
   disclaimer: disclaimerPage
 };
 
@@ -612,7 +640,6 @@ function openMoreHelpMenu() {
         <a href="#terms" data-mobile-route="terms">Terms &amp; Conditions</a> ·
         <a href="#privacy" data-mobile-route="privacy">Privacy Policy</a> ·
         <a href="#cookies" data-mobile-route="cookies">Cookie Policy</a> ·
-        <a href="#refund" data-mobile-route="refund">Refund Policy</a> ·
         <a href="#disclaimer" data-mobile-route="disclaimer">Medical &amp; Emergency Disclaimer</a>
       </p>
     `,
@@ -723,15 +750,40 @@ async function handleSettingsAction(target) {
       if (isCaregiver) {
         data.profile.emergencyContactId = $("#emergency-contact")?.value ?? data.profile.emergencyContactId;
         data.profile.caregiverMessage = ($("#caregiver-message")?.value ?? data.profile.caregiverMessage).trim().slice(0, 500);
-        data.settings.regionEmergencyNumber = ($("#emergency-number")?.value ?? data.settings.regionEmergencyNumber).trim().slice(0, 30);
       }
+      data.settings.regionEmergencyNumber = ($("#emergency-number")?.value ?? data.settings.regionEmergencyNumber).trim().slice(0, 30);
+      data.settings.ambulanceNumber = ($("#ambulance-number")?.value ?? data.settings.ambulanceNumber).trim().slice(0, 30);
+      data.settings.policeNumber = ($("#police-number")?.value ?? data.settings.policeNumber).trim().slice(0, 30);
       data.settings.theme = $("#settings-theme").value;
     });
+    sync.push();
     await setLanguage(language);
     applyAccessibility();
     updateProfileUI();
     toast("Settings saved.");
     renderRoute("settings");
+  }
+  if (action === "save-regional-emergency") {
+    const cleanDial = (val) => String(val || "").replace(/[^\d+\s()-]/g, "").trim().slice(0, 30);
+    store.update((data) => {
+      data.settings.regionEmergencyNumber = cleanDial($("#emergency-number")?.value);
+      data.settings.ambulanceNumber = cleanDial($("#ambulance-number")?.value);
+      data.settings.policeNumber = cleanDial($("#police-number")?.value);
+    });
+    sync.push();
+    toast("Regional emergency numbers saved and updated in the Emergency panel.", { type: "success" });
+    return true;
+  }
+  if (action === "fill-india-emergency") {
+    store.update((data) => {
+      data.settings.regionEmergencyNumber = "112";
+      data.settings.ambulanceNumber = "108";
+      data.settings.policeNumber = "100";
+    });
+    sync.push();
+    toast("India emergency numbers (112 / 108 / 100) saved to the Emergency panel.", { type: "success" });
+    renderRoute("settings");
+    return true;
   }
   if (action === "logout") {
     if (store.data.profile.role !== "caregiver") {
@@ -939,6 +991,10 @@ async function handleGlobalClick(event) {
   }
   if (target.closest('[data-action="configure-region-number"]')) {
     navigate("settings");
+    setTimeout(() => {
+      document.getElementById("regional-emergency-panel")?.scrollIntoView({ behavior: "smooth", block: "center" });
+      document.getElementById("emergency-number")?.focus();
+    }, 60);
     return;
   }
   if (await handleSettingsAction(target)) return;
@@ -963,6 +1019,14 @@ function setupInputs() {
   });
   document.addEventListener("input", (event) => {
     if (event.target.id === "memory-search") filterMemories(event.target.value);
+    const regionalField = event.target.closest?.("[data-regional-emergency-input]");
+    if (regionalField) {
+      const key = regionalField.dataset.regionalEmergencyInput;
+      if (["regionEmergencyNumber", "ambulanceNumber", "policeNumber"].includes(key)) {
+        const cleaned = String(regionalField.value || "").replace(/[^\d+\s()-]/g, "").trim().slice(0, 30);
+        store.update((data) => { data.settings[key] = cleaned; });
+      }
+    }
   });
   document.addEventListener("keydown", (event) => {
     const target = event.target;
@@ -1040,6 +1104,11 @@ function setupInputs() {
     }
   });
   document.addEventListener("change", async (event) => {
+    const regionalField = event.target.closest?.("[data-regional-emergency-input]");
+    if (regionalField) {
+      sync.push();
+      return;
+    }
     const eveningInput = event.target.closest?.("[data-fv-evening]");
     if (eveningInput && eveningInput.type !== "checkbox") {
       await handleFamiliarVoiceAction(eveningInput, helpers);

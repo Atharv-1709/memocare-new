@@ -368,7 +368,11 @@ export function todayPage() {
 export function emergencyPage() {
   const emergencyPerson = store.data.people.find((person) => person.id === store.data.profile.emergencyContactId);
   const home = store.data.safePlaces.find((place) => place.type === "home") ?? store.data.safePlaces[0];
-  const regionNumber = store.data.settings.regionEmergencyNumber;
+  const dialHref = (num) => String(num || "").replace(/[^\d+]/g, "");
+  const regionNumber = (store.data.settings.regionEmergencyNumber || "").trim();
+  const ambulanceNumber = (store.data.settings.ambulanceNumber || "").trim();
+  const policeNumber = (store.data.settings.policeNumber || "").trim();
+  const hasAnyRegional = Boolean(regionNumber || ambulanceNumber || policeNumber);
   return `
     <section class="page-section help-page">
       <div class="page-intro"><div><p class="eyebrow">Urgent support</p><h2>${t("emergency.title")}</h2><p>Call local emergency services or family directly if someone may be in danger.</p></div></div>
@@ -376,7 +380,7 @@ export function emergencyPage() {
         <h3>Emergency Help</h3>
         <p>If this is a real emergency, call local emergency services now or go to the nearest hospital. MemoCare cannot call an ambulance or guarantee help will arrive.</p>
         <div class="row-actions">
-          ${emergencyPerson?.phone ? `<a class="button button-danger" href="tel:${escapeHtml(emergencyPerson.phone)}">Call family</a>` : '<button class="button button-danger" type="button" data-route-action="people">Call family</button>'}
+          ${emergencyPerson?.phone ? `<a class="button button-danger" href="tel:${escapeHtml(dialHref(emergencyPerson.phone))}">Call family</a>` : '<button class="button button-danger" type="button" data-route-action="people">Call family</button>'}
           <button class="button button-secondary" type="button" data-emergency-action="show-contacts">Show emergency contacts</button>
           <button class="button button-secondary" type="button" data-emergency-action="show-address">Show saved address</button>
           <button class="button button-primary" type="button" data-emergency-action="acknowledge-disclaimer">I understand</button>
@@ -387,8 +391,11 @@ export function emergencyPage() {
           <h3>${t("emergency.call")}</h3>
           <p class="help-instruction">If you are in immediate danger, call emergency services first.</p>
           <div class="emergency-call-grid">
-            ${emergencyPerson?.phone ? `<a class="button button-danger" href="tel:${escapeHtml(emergencyPerson.phone)}">Call ${escapeHtml(emergencyPerson.name)}</a>` : '<button class="button button-danger" type="button" data-action="configure-emergency">Add emergency contact</button>'}
-            ${regionNumber ? `<a class="button button-danger" href="tel:${escapeHtml(regionNumber)}">Call emergency services (${escapeHtml(regionNumber)})</a>` : '<button class="button button-secondary" type="button" data-action="configure-region-number">Set regional emergency number</button>'}
+            ${emergencyPerson?.phone ? `<a class="button button-danger" href="tel:${escapeHtml(dialHref(emergencyPerson.phone))}">Call ${escapeHtml(emergencyPerson.name)}</a>` : '<button class="button button-danger" type="button" data-action="configure-emergency">Add emergency contact</button>'}
+            ${regionNumber ? `<a class="button button-danger" href="tel:${escapeHtml(dialHref(regionNumber))}">Call emergency services (${escapeHtml(regionNumber)})</a>` : ""}
+            ${ambulanceNumber ? `<a class="button button-danger" href="tel:${escapeHtml(dialHref(ambulanceNumber))}">Call ambulance (${escapeHtml(ambulanceNumber)})</a>` : ""}
+            ${policeNumber ? `<a class="button button-danger" href="tel:${escapeHtml(dialHref(policeNumber))}">Call police (${escapeHtml(policeNumber)})</a>` : ""}
+            ${!hasAnyRegional ? '<button class="button button-secondary" type="button" data-action="configure-region-number">Set regional emergency number</button>' : '<button class="button button-ghost" type="button" data-action="configure-region-number">Edit regional numbers in Settings</button>'}
             <button class="button button-secondary" type="button" data-emergency-action="lost">${t("emergency.lost")}</button>
             <button class="button button-danger" type="button" data-emergency-action="alert">Send caregiver emergency alert</button>
           </div>
@@ -398,7 +405,10 @@ export function emergencyPage() {
         <article class="card medical-card" id="emergency-contacts-card">
           <h3>Medical information card</h3>
           <p><strong>Name:</strong> ${escapeHtml(store.data.profile.patientName || (store.data.profile.role === "patient" ? store.data.profile.name : "") || "Not set")}</p>
-          <p><strong>Emergency contact:</strong> ${emergencyPerson ? `${escapeHtml(emergencyPerson.name)} · <a href="tel:${escapeHtml(emergencyPerson.phone)}">${escapeHtml(emergencyPerson.phone)}</a>` : "Not set"}</p>
+          <p><strong>Emergency contact:</strong> ${emergencyPerson ? `${escapeHtml(emergencyPerson.name)} · <a href="tel:${escapeHtml(dialHref(emergencyPerson.phone))}">${escapeHtml(emergencyPerson.phone)}</a>` : "Not set"}</p>
+          ${regionNumber ? `<p><strong>Regional helpline:</strong> <a href="tel:${escapeHtml(dialHref(regionNumber))}">${escapeHtml(regionNumber)}</a></p>` : ""}
+          ${ambulanceNumber ? `<p><strong>Ambulance:</strong> <a href="tel:${escapeHtml(dialHref(ambulanceNumber))}">${escapeHtml(ambulanceNumber)}</a></p>` : ""}
+          ${policeNumber ? `<p><strong>Police:</strong> <a href="tel:${escapeHtml(dialHref(policeNumber))}">${escapeHtml(policeNumber)}</a></p>` : ""}
           <p><strong>Saved home address:</strong> ${escapeHtml(home?.address || "No home address saved")}</p>
           <p><strong>Current medicines:</strong> ${escapeHtml(store.data.medications.map((item) => `${item.name} ${item.dosage}`).join(", ") || "None saved")}</p>
           <button class="button button-secondary" type="button" data-read-text="My name is ${escapeHtml(store.data.profile.patientName || (store.data.profile.role === "patient" ? store.data.profile.name : "") || "not set")}. My emergency contact is ${escapeHtml(emergencyPerson?.name || "not set")}.">${t("common.readAloud")}</button>

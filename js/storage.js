@@ -31,6 +31,8 @@ const defaultData = () => ({
     safetyRadiusMeters: 500,
     caregiverAlertEndpoint: "",
     regionEmergencyNumber: "",
+    ambulanceNumber: "",
+    policeNumber: "",
     caregiverPermissions: {
       adherence: true,
       reminders: true,
@@ -363,6 +365,8 @@ export function validateData(input) {
     safetyRadiusMeters: number(settings.safetyRadiusMeters, 500, 50, 10000),
     caregiverAlertEndpoint: string(settings.caregiverAlertEndpoint, "", 1000),
     regionEmergencyNumber: string(settings.regionEmergencyNumber, "", 30),
+    ambulanceNumber: string(settings.ambulanceNumber, "", 30),
+    policeNumber: string(settings.policeNumber, "", 30),
     caregiverPermissions: {
       ...base.settings.caregiverPermissions,
       ...(isObject(settings.caregiverPermissions) ? settings.caregiverPermissions : {})

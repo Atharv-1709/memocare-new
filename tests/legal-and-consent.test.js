@@ -14,7 +14,7 @@ globalThis.sessionStorage ??= {
 
 const { store, validateData } = await import("../js/storage.js");
 const { safeUrl, safeMediaUrl } = await import("../js/utils.js");
-const { termsPage, privacyPage, cookiesPage, refundPage, disclaimerPage } = await import("../js/legal.js");
+const { termsPage, privacyPage, cookiesPage, disclaimerPage } = await import("../js/legal.js");
 const { renderAuth } = await import("../js/auth.js");
 const { medicationPage, todayMedicationTimeline } = await import("../js/medications.js");
 const { emergencyPage, peoplePage, memoriesPage } = await import("../js/assistance.js");
@@ -71,14 +71,12 @@ test("medication and emergency screens show calm, non-overpromising copy and pat
   assert.match(emergency, /I understand/);
 });
 
-test("cookie policy, refund policy, media/url sanitization, and descriptive image alt text work", () => {
+test("cookie policy, operator details, media/url sanitization, and descriptive image alt text work", () => {
   const cookies = cookiesPage();
   assert.match(cookies, /Cookie Policy/);
   assert.match(cookies, /No analytics or advertising cookies/);
-
-  const refund = refundPage();
-  assert.match(refund, /Refund Policy/);
-  assert.match(refund, /Free student\/non-commercial beta/);
+  assert.match(cookies, /Atharv Aggarwal/);
+  assert.match(cookies, /atharvaggarwal11@gmail\.com/);
 
   assert.equal(safeUrl("javascript:alert(1)"), "");
   assert.equal(safeUrl("https://www.google.com/maps?q=1,2"), "https://www.google.com/maps?q=1,2");
@@ -96,4 +94,29 @@ test("cookie policy, refund policy, media/url sanitization, and descriptive imag
   assert.match(peoplePage(), /alt="Photo of Asha"/);
   assert.match(memoriesPage(), /alt="Photo for memory: Tea by the garden"/);
   assert.match(medicationPage(), /alt="Aspirin photo"/);
+});
+
+test("regional emergency, ambulance, and police numbers render automatically in emergency panel", () => {
+  store.reset();
+  const validated = validateData({
+    settings: {
+      regionEmergencyNumber: "112",
+      ambulanceNumber: "108",
+      policeNumber: "100"
+    }
+  });
+  assert.equal(validated.data.settings.regionEmergencyNumber, "112");
+  assert.equal(validated.data.settings.ambulanceNumber, "108");
+  assert.equal(validated.data.settings.policeNumber, "100");
+
+  store.update((data) => {
+    data.settings.regionEmergencyNumber = "112";
+    data.settings.ambulanceNumber = "108";
+    data.settings.policeNumber = "100";
+  });
+
+  const html = emergencyPage();
+  assert.match(html, /href="tel:112"[^>]*>Call emergency services \(112\)/);
+  assert.match(html, /href="tel:108"[^>]*>Call ambulance \(108\)/);
+  assert.match(html, /href="tel:100"[^>]*>Call police \(100\)/);
 });
