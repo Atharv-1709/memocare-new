@@ -24,7 +24,12 @@ const APP_URL = `https://www.gstatic.com/firebasejs/${FIRESTORE_VERSION}/firebas
 const SYNCED_FIELDS = ["medications", "doseHistory", "appointments", "reminders", "safePlaces", "voicePrompts", "mealLogs", "softSignals", "checkIns", "emergencyEvents", "caregiverPushSubscriptions"];
 
 function generateRoomId() {
-  const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+  const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; // 32 chars (divides 256 evenly)
+  if (globalThis.crypto?.getRandomValues) {
+    const bytes = new Uint8Array(6);
+    globalThis.crypto.getRandomValues(bytes);
+    return Array.from(bytes, (b) => chars[b % chars.length]).join("");
+  }
   return Array.from({ length: 6 }, () => chars[Math.floor(Math.random() * chars.length)]).join("");
 }
 

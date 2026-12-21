@@ -1163,7 +1163,15 @@ function setupErrorHandling() {
     console.error("MemoCare rejected operation:", event.reason);
     toast("We could not save this right now. Check your connection and try again.", { type: "error", duration: 7000 });
   });
-  store.addEventListener("error", () => toast("We could not save this right now. Check your connection and try again.", { type: "error", duration: 8000 }));
+  store.addEventListener("error", (event) => {
+    const isQuota = event.detail?.name === "QuotaExceededError" || /quota/i.test(event.detail?.message || "");
+    toast(
+      isQuota
+        ? "Browser storage is full (often from large photos or voice clips), so this change could not be saved across refreshes."
+        : "We could not save this right now on this device.",
+      { type: "error", duration: 8000 }
+    );
+  });
 }
 
 async function registerServiceWorker() {
@@ -1433,8 +1441,3 @@ init().catch((error) => {
   finishAppLoading();
   toast("MemoCare could not finish loading. Your saved data is unchanged.", { type: "error", duration: 9000 });
 });
-
-// Expose for console debugging
-globalThis._memoAlarms = alarms;
-globalThis._memoStore = store;
-globalThis._memoSync = sync;

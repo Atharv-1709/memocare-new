@@ -74,7 +74,7 @@ export async function sendPushOrEndpointAlert({ type, patientName, message, deta
       body: JSON.stringify({
         event: type,
         patientName,
-        caregiverPhone: contact?.phone || "",
+        ...(customEndpoint ? { caregiverPhone: contact?.phone || "" } : {}),
         message,
         mapsUrl,
         location: Number.isFinite(details.lat) ? { lat: details.lat, lng: details.lng, accuracy: details.accuracy || null } : null,
